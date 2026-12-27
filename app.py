@@ -1,5 +1,8 @@
 import os
 import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode, urljoin, urlparse
 
 from dotenv import load_dotenv
@@ -7,14 +10,16 @@ from dotenv import load_dotenv
 load_dotenv()
 import requests
 from flask import Flask, Response, abort, jsonify, request, send_from_directory, stream_with_context
-from subdl_provider import find_arabic_subtitle
+from subdl_provider import find_subtitle
 
 app = Flask(__name__)
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 # Files of the TOBY TV web app (also used by the webOS TV package).
 TOBY_WEB_FILES = {"index.html", "filmes-series-2.m3u8"}
 API_BASE = "https://api.opensubtitles.com/api/v1"
-USER_AGENT = "TOBY-TV/1.1 (Arabic subtitle service)"
+USER_AGENT = "TOBY-TV/1.2 (Arabic subtitle service)"
+BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
 
 
 @app.after_request
@@ -128,81 +133,387 @@ def stream():
     return Response(stream_with_context(generate()), status=upstream.status_code, headers=passthrough)
 
 
+# ===== Subtitle search helpers =====
+
+LANG_ALIASES = {
+    "ara": "ar", "arabic": "ar", "eng": "en", "english": "en", "fre": "fr", "fra": "fr",
+    "french": "fr", "por": "pt", "portuguese": "pt", "pob": "pt-br", "spa": "es",
+    "spanish": "es", "ger": "de", "deu": "de", "german": "de", "ita": "it", "italian": "it",
+    "tur": "tr", "turkish": "tr", "rus": "ru", "russian": "ru", "pol": "pl", "polish": "pl",
+    "dut": "nl", "nld": "nl", "dutch": "nl", "swe": "sv", "swedish": "sv", "dan": "da",
+    "danish": "da", "nor": "no", "norwegian": "no", "fin": "fi", "finnish": "fi",
+    "gre": "el", "ell": "el", "greek": "el", "heb": "he", "hebrew": "he", "ind": "id",
+    "indonesian": "id", "hin": "hi", "hindi": "hi", "urd": "ur", "urdu": "ur", "per": "fa",
+    "fas": "fa", "persian": "fa", "chi": "zh", "zho": "zh", "chinese": "zh", "jpn": "ja",
+    "japanese": "ja", "kor": "ko", "korean": "ko", "cze": "cs", "ces": "cs", "czech": "cs",
+    "hun": "hu", "hungarian": "hu", "rum": "ro", "ron": "ro", "romanian": "ro", "ukr": "uk",
+    "ukrainian": "uk", "vie": "vi", "vietnamese": "vi", "tha": "th", "thai": "th",
+    "bul": "bg", "bulgarian": "bg", "slo": "sk", "slk": "sk", "slv": "sl", "cat": "ca",
+}
+# Order of preference when we must translate a subtitle to Arabic.
+SOURCE_LANG_ORDER = ["en", "fr", "es", "pt", "pt-br", "de", "it", "tr", "ru", "zh", "ja",
+                     "ko", "hi", "ur", "fa", "id", "nl", "sv", "da", "no", "fi", "pl",
+                     "cs", "hu", "ro", "el", "he", "uk", "vi", "th", "bg", "sk", "sl",
+                     "ca", "hr", "sr"]
+RELEASE_WORDS = re.compile(
+    r"\b(4k|1080p|720p|480p|hd|sd|fhd|uhd|dublado|legendado|dub|sub|web[- ]?dl|bluray|"
+    r"blu[- ]?ray|hdrip|brrip|dvdrip|x264|x265|h264|h265|hevc|aac|ac3|remux|hdr)\b", re.I)
+
+
+def norm_lang(value):
+    v = str(value or "").strip().lower()
+    if not v:
+        return ""
+    if v in LANG_ALIASES:
+        return LANG_ALIASES[v]
+    base = v.split("-")[0]
+    return LANG_ALIASES.get(base, base or v)
+
+
+def source_lang_rank(lang):
+    code = norm_lang(lang)
+    if code in SOURCE_LANG_ORDER:
+        return SOURCE_LANG_ORDER.index(code)
+    return len(SOURCE_LANG_ORDER)
+
+
+def clean_query(raw):
+    """Strip release tags from a library title and extract the year."""
+    text = str(raw or "").strip()
+    year = ""
+    m = re.search(r"[\(\[]\s*((?:19|20)\d{2})\s*[\)\]]", text)
+    if m:
+        year = m.group(1)
+    t = re.sub(r"\[[^\]]*\]", " ", text)
+    t = re.sub(r"\([^()]*\)", " ", t)
+    t = RELEASE_WORDS.sub(" ", t)
+    t = t.replace(".", " ").replace("_", " ")
+    t = re.sub(r"\s+", " ", t).strip(" -–—|:")
+    if not year:
+        m = re.search(r"(?:^|[\s\-–—|:(])((?:19|20)\d{2})(?=$|[\s\-–—|:)])", t)
+        if m:
+            candidate = m.group(1)
+            rest = (t[:m.start()] + " " + t[m.end():]).strip(" -–—|:")
+            # Keep number titles such as "1917" unchanged.
+            if len(rest) >= 2:
+                year = candidate
+                t = re.sub(r"\s+", " ", rest)
+    if len(t) < 2:
+        t = re.sub(r"[\[\]()]", " ", text).replace(".", " ").replace("_", " ").strip()
+        t = re.sub(r"\s+", " ", t)
+    t = t.strip()
+    if year and t == year:
+        year = ""
+    return t[:180], year
+
+
+def _os_search(query, year, languages=None):
+    params = {"query": query}
+    if year:
+        params["year"] = year
+    if languages:
+        params["languages"] = languages
+    r = requests.get(API_BASE + "/subtitles", params=params, headers=api_headers(), timeout=18)
+    if r.status_code != 200:
+        return None, r.status_code
+    return (r.json() or {}).get("data") or [], 200
+
+
+def _os_download(file_id, headers):
+    try:
+        d = requests.post(
+            API_BASE + "/download",
+            json={"file_id": file_id, "sub_format": "srt"},
+            headers={**headers, "Content-Type": "application/json"},
+            timeout=18,
+        )
+        if d.status_code != 200:
+            return None
+        link = (d.json() or {}).get("link")
+        if not link:
+            return None
+        f = requests.get(link, timeout=25)
+        if f.status_code != 200:
+            return None
+    except (requests.RequestException, ValueError):
+        return None
+    content = f.content.decode("utf-8-sig", errors="replace")
+    if "-->" not in content:
+        return None
+    return content
+
+
+def _candidates(entries, arabic):
+    out = []
+    for entry in (entries or [])[:60]:
+        attrs = entry.get("attributes") or {}
+        lang = norm_lang(attrs.get("language"))
+        if arabic != (lang == "ar"):
+            continue
+        files = [f for f in (attrs.get("files") or []) if f.get("file_id")]
+        if not files:
+            continue
+        rank = 0 if arabic else source_lang_rank(lang)
+        score = int(attrs.get("download_count") or 0)
+        out.append((rank, -score, files[0]["file_id"], attrs, lang))
+    out.sort(key=lambda c: (c[0], c[1]))
+    return out
+
+
+# ===== Translate a non-Arabic subtitle to Arabic (free Google endpoint) =====
+
+TRANSLATE_URL = "https://clients5.google.com/translate_a/t"
+_SRT_TIME_RE = re.compile(r"-->\s*\d{1,2}:\d{2}")
+_ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06ff]")
+
+
+def split_cues(content):
+    text = content.replace("\r\n", "\n").replace("\r", "\n").strip()
+    cues = []
+    for block in re.split(r"\n[ \t]*\n", text):
+        lines = [ln.strip() for ln in block.split("\n")]
+        timing_at = next((i for i, ln in enumerate(lines) if "-->" in ln), -1)
+        if timing_at < 0:
+            cues.append({"head": [ln for ln in lines if ln], "text": None})
+            continue
+        head = [ln for ln in lines[:timing_at + 1] if ln]
+        cue_text = " ".join(ln for ln in lines[timing_at + 1:] if ln)
+        cues.append({"head": head, "text": cue_text})
+    return cues
+
+
+def _needs_translation(text):
+    if not text or _ARABIC_CHAR_RE.search(text):
+        return False
+    return sum(1 for ch in text if ch.isalpha()) >= 2
+
+
+def _translate_chunk(texts, timeout=15):
+    """Translate one block of cue lines. Returns a list with the same length or None."""
+    joined = "\n".join(texts)
+    try:
+        r = requests.post(
+            TRANSLATE_URL,
+            params={"client": "dict-chrome-ex", "sl": "auto", "tl": "ar"},
+            data={"q": joined},
+            headers={"User-Agent": BROWSER_UA},
+            timeout=timeout,
+        )
+        if r.status_code != 200:
+            return None
+        data = r.json()
+    except (requests.RequestException, ValueError):
+        return None
+    if not (isinstance(data, list) and data and isinstance(data[0], list) and data[0]):
+        return None
+    out = data[0][0]
+    if not isinstance(out, str):
+        return None
+    parts = [p.strip() for p in out.split("\n")]
+    if len(parts) != len(texts):
+        return None
+    return parts
+
+
+def translate_texts_to_arabic(texts):
+    todo = [i for i, s in enumerate(texts) if _needs_translation(s)]
+    if not todo:
+        return list(texts) if texts else []
+    batches, idxs, chunk, size = [], [], [], 0
+    for i in todo:
+        piece = texts[i][:1200]
+        if chunk and (size + len(piece) > 1400 or len(chunk) >= 24):
+            batches.append((idxs, chunk))
+            idxs, chunk, size = [], [], 0
+        chunk.append(piece)
+        idxs.append(i)
+        size += len(piece) + 1
+    if chunk:
+        batches.append((idxs, chunk))
+
+    results = list(texts)
+    done = 0
+
+    def run(batch):
+        ids, pieces = batch
+        out = _translate_chunk(pieces)
+        if out is None:
+            out = []
+            for piece in pieces:
+                one = _translate_chunk([piece])
+                out.append(one[0] if one else None)
+        return ids, out
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for ids, out in pool.map(run, batches):
+            for i, val in zip(ids, out):
+                if val:
+                    results[i] = val
+                    done += 1
+    if done == 0 or done < len(todo) * 0.5:
+        return None
+    return results
+
+
+def translate_subtitle_to_arabic(content):
+    """Translate a whole SRT/VTT subtitle to Arabic. Timings stay unchanged."""
+    cues = split_cues(content)
+    positions = [i for i, c in enumerate(cues) if c["text"]]
+    texts = [cues[i]["text"] for i in positions]
+    if not texts:
+        return None
+    translated = translate_texts_to_arabic(texts)
+    if translated is None:
+        return None
+    translated_by_pos = dict(zip(positions, translated))
+    parts = []
+    for i, cue in enumerate(cues):
+        if cue["text"] is None:
+            if cue["head"]:
+                parts.append("\n".join(cue["head"]))
+            continue
+        text = translated_by_pos.get(i) or ""
+        lines = list(cue["head"]) + ([text] if text else [])
+        if lines:
+            parts.append("\n".join(lines))
+    out = "\n\n".join(parts) + "\n"
+    if "-->" not in out or not contains_arabic(out):
+        return None
+    return out
+
+
+# ===== Subtitle result cache =====
+_SUB_CACHE = {}
+_SUB_CACHE_LOCK = threading.Lock()
+_SUB_CACHE_TTL = 6 * 3600
+_SUB_CACHE_MAX = 60
+
+
+def _cache_get(key):
+    with _SUB_CACHE_LOCK:
+        hit = _SUB_CACHE.get(key)
+        if not hit:
+            return None
+        if time.time() - hit[0] > _SUB_CACHE_TTL:
+            _SUB_CACHE.pop(key, None)
+            return None
+        return hit[1]
+
+
+def _cache_put(key, value):
+    with _SUB_CACHE_LOCK:
+        if len(_SUB_CACHE) >= _SUB_CACHE_MAX:
+            oldest = min(_SUB_CACHE, key=lambda k: _SUB_CACHE[k][0])
+            _SUB_CACHE.pop(oldest, None)
+        _SUB_CACHE[key] = (time.time(), value)
+
+
+def _arabic_result(content, attrs, source=None):
+    result = {
+        "found": True,
+        "format": "srt",
+        "content": content,
+        "language": "ar",
+        "release": (attrs or {}).get("release", ""),
+    }
+    if source:
+        result["source"] = source
+    return result
+
+
 @app.get("/subtitle")
 def subtitle():
-    query = (request.args.get("query") or "").strip()
+    raw_query = (request.args.get("query") or "").strip()
+    query, extracted_year = clean_query(raw_query)
     year = (request.args.get("year") or "").strip()
-    if year.isdigit() and len(year) == 4:
-        query = f"{query} {year}"
+    if not (year.isdigit() and len(year) == 4):
+        year = extracted_year
+    if year and query == year:
+        year = ""
     if len(query) < 2 or len(query) > 180:
         return jsonify({"error": "invalid_query"}), 400
+    cache_key = query.lower() + "|" + year
+    cached = _cache_get(cache_key)
+    if cached:
+        return jsonify(cached)
     try:
         headers = api_headers()
-        search = requests.get(
-            API_BASE + "/subtitles",
-            params={"languages": "ar", "query": query},
-            headers=headers, timeout=18
-        )
-        if search.status_code != 200:
-            return jsonify({"error": "subtitle_search_failed", "upstream_status": search.status_code}), 502
+        searches = [(query, year), (query, "")] if year else [(query, "")]
+        upstream_error = None
 
-        entries = (search.json() or {}).get("data") or []
-        selected_file = None
-        selected_attrs = None
-
-        # Never trust the search filter alone: verify the language field on every result.
-        for entry in entries[:30]:
-            attrs = entry.get("attributes") or {}
-            lang = str(attrs.get("language") or "").lower()
-            if lang not in ("ar", "ara", "arabic"):
+        # 1) Arabic subtitle from OpenSubtitles.
+        entries = []
+        for q, y in searches:
+            found, status = _os_search(q, y, "ar")
+            if found is None:
+                upstream_error = status
                 continue
-            for item in (attrs.get("files") or []):
-                if item.get("file_id"):
-                    selected_attrs, selected_file = attrs, item
-                    break
-            if selected_file:
+            if found:
+                entries = found
                 break
+        for _rank, _score, file_id, attrs, _lang in _candidates(entries, True):
+            content = _os_download(file_id, headers)
+            if content and contains_arabic(content):
+                result = _arabic_result(content, attrs)
+                _cache_put(cache_key, result)
+                return jsonify(result)
 
-        if not selected_file:
-            fallback = find_arabic_subtitle(query)
-            if fallback:
-                return jsonify({"found": True, "format": fallback["format"],
-                                "content": fallback["content"], "language": "ar",
-                                "source": fallback["source"]})
-            return jsonify({"found": False, "reason": "no_verified_arabic_subtitle"}), 404
+        # 2) Arabic subtitle from SubDL.
+        sub = find_subtitle(query, languages="AR")
+        if sub and contains_arabic(sub["content"]):
+            result = {"found": True, "format": sub["format"], "content": sub["content"],
+                      "language": "ar", "source": sub["source"]}
+            _cache_put(cache_key, result)
+            return jsonify(result)
 
-        download = requests.post(
-            API_BASE + "/download",
-            json={"file_id": selected_file["file_id"], "sub_format": "srt"},
-            headers={**headers, "Content-Type": "application/json"},
-            timeout=18
-        )
-        if download.status_code != 200:
-            fallback = find_arabic_subtitle(query)
-            if fallback:
-                return jsonify({"found": True, "format": fallback["format"],
-                                "content": fallback["content"], "language": "ar",
-                                "source": fallback["source"]})
-            return jsonify({"error": "subtitle_download_failed", "upstream_status": download.status_code}), 502
+        # 3) Any language from OpenSubtitles, translated to Arabic.
+        for q, y in searches:
+            found, status = _os_search(q, y, None)
+            if found is None:
+                upstream_error = status
+                continue
+            tried = 0
+            for _rank, _score, file_id, attrs, lang in _candidates(found, False):
+                if tried >= 2:
+                    break
+                tried += 1
+                content = _os_download(file_id, headers)
+                if not content:
+                    continue
+                if contains_arabic(content):
+                    result = _arabic_result(content, attrs)
+                    _cache_put(cache_key, result)
+                    return jsonify(result)
+                if len(content) > 400000:
+                    continue
+                translated = translate_subtitle_to_arabic(content)
+                if translated:
+                    result = _arabic_result(translated, attrs)
+                    result["translated"] = True
+                    result["source_language"] = lang
+                    _cache_put(cache_key, result)
+                    return jsonify(result)
 
-        link = (download.json() or {}).get("link")
-        if not link:
-            return jsonify({"error": "missing_download_link"}), 502
-        file_response = requests.get(link, timeout=25)
-        file_response.raise_for_status()
-        content = file_response.content.decode("utf-8-sig", errors="replace")
-        if "-->" not in content or not contains_arabic(content):
-            return jsonify({"found": False, "reason": "subtitle_content_not_arabic"}), 404
-        if len(content.encode("utf-8")) > 5 * 1024 * 1024:
-            return jsonify({"error": "subtitle_too_large"}), 502
+        # 4) Any language from SubDL, translated to Arabic.
+        sub = find_subtitle(query, languages=None)
+        if sub and sub.get("content") and len(sub["content"]) <= 400000:
+            if contains_arabic(sub["content"]):
+                result = {"found": True, "format": sub["format"], "content": sub["content"],
+                          "language": "ar", "source": sub["source"]}
+            else:
+                translated = translate_subtitle_to_arabic(sub["content"])
+                result = None
+                if translated:
+                    result = {"found": True, "format": "srt", "content": translated,
+                              "language": "ar", "source": sub["source"], "translated": True,
+                              "source_language": sub.get("language", "")}
+            if result:
+                _cache_put(cache_key, result)
+                return jsonify(result)
 
-        return jsonify({
-            "found": True,
-            "format": "srt",
-            "content": content,
-            "release": selected_attrs.get("release", ""),
-            "language": "ar"
-        })
+        if upstream_error and upstream_error != 404:
+            return jsonify({"error": "subtitle_search_failed", "upstream_status": upstream_error}), 502
+        return jsonify({"found": False, "reason": "no_subtitle_found"}), 404
     except RuntimeError as exc:
         return jsonify({"error": str(exc)}), 503
     except requests.RequestException:

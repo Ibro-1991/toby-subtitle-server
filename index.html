@@ -1128,10 +1128,10 @@ function play(c){
  if(wantSubtitle&&subtitleServerUrl()){
   const target=c;
   $("#playerHint").textContent="جارٍ البحث عن ترجمة عربية…";
-  fetchArabicSubtitle(c.name,{silent:true}).then(res=>{
-   if(!res||currentPlayingChannel!==target)return;
-   applyWebSubtitle(res.content,"العربية - تلقائي");
-   $("#playerHint").textContent="تم العثور على ترجمة عربية تلقائية ✓";
+  fetchArabicSubtitle(c.subtitleQuery||c.name,{silent:true,year:c.subtitleYear||""}).then(res=>{
+   if(currentPlayingChannel!==target)return;if(!res){if(currentPlayingChannel===target)$("#playerHint").textContent="لم تُعثر على ترجمة لهذا الفيلم. جرّب «🌐 ترجمة عربية» أو «＋ ملف ترجمة».";return;}
+   applyWebSubtitle(res.content,res.translated?"العربية - ترجمة آلية":"العربية - تلقائي");
+   $("#playerHint").textContent=res.translated?"تمت ترجمة ترجمة الفيلم إلى العربية ✓":"تم العثور على ترجمة عربية تلقائية ✓";
   });
  }
 }
@@ -1153,29 +1153,32 @@ function applyWebSubtitle(content,label){
  video.appendChild(track);
  setTimeout(enable,300);
 }
-async function fetchArabicSubtitle(title,{silent=false}={}){
+async function fetchSubtitleOnce(title,{silent=false,year=""}={}){
  const server=subtitleServerUrl().replace(/\/+$/,"");
  if(!server)return null;
- const q=String(title||"").replace(/[._]+/g," ").replace(/\s*\([^()]*\)\s*$/,"").trim();
+ const q=cleanTitleForSearch(title)||String(title||"").replace(/[._]+/g," ").trim();
+ const ym=String(title||"").match(/(?:^|[\s(\[._-])((?:19|20)\d{2})(?=$|[\s)\]_.-])/);const y=String(year||"").match(/^(19|20)\d{2}$/)?String(year):(ym?ym[1]:"");
  if(q.length<2)return null;
- const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),22000);
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),65000);
  try{
-  const r=await fetch(server+"/subtitle?query="+encodeURIComponent(q),{signal:ctrl.signal,headers:{Accept:"application/json"}});
+  const r=await fetch(server+"/subtitle?query="+encodeURIComponent(q)+(y?"&year="+encodeURIComponent(y):""),{signal:ctrl.signal,headers:{Accept:"application/json"}});
   clearTimeout(timer);
   if(!r.ok)return null;
   const data=await r.json();
   return data&&data.content?data:null;
  }catch(e){clearTimeout(timer);if(!silent)console.warn("Arabic subtitle:",e.message);return null;}
 }
+async function fetchArabicSubtitle(title,{silent=false,year=""}={}){const first=await fetchSubtitleOnce(title,{silent,year});if(first)return first;try{const alts=await subtitleAltTitles(cleanTitleForSearch(title)||title);for(const alt of alts){const r=await fetchSubtitleOnce(alt,{silent,year});if(r)return r;}}catch(e){}return null;}
+async function subtitleAltTitles(q){const key=getTmdbKey();if(!key||!q)return [];const out=[];for(const ep of ["movie","tv"]){try{const r=await fetch(`https://api.themoviedb.org/3/search/${ep}?api_key=${encodeURIComponent(key)}&language=en-US&include_adult=false&query=${encodeURIComponent(q)}`);if(!r.ok)continue;const hits=((await r.json()).results||[]).slice(0,2);for(const h of hits){for(const t of [h.original_title,h.title,h.original_name,h.name]){if(t&&!out.some(o=>o.toLowerCase()===String(t).toLowerCase()))out.push(String(t));}}if(out.length)break;}catch(e){}}return out.slice(0,4);}
 function readSubtitleFile(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=()=>rej(fr.error||new Error("read failed"));fr.onload=()=>{const buf=fr.result;let text="";try{text=new TextDecoder("utf-8",{fatal:true}).decode(buf);}catch(e){try{text=new TextDecoder("windows-1256").decode(buf);}catch(e2){text=new TextDecoder("utf-8").decode(buf);}}res(text);};fr.readAsArrayBuffer(file);});}
 $("#playerArSubtitle")?.addEventListener("click",async()=>{
  const c=currentPlayingChannel;const hint=$("#playerHint");
  if(!c){hint.textContent="شغّل فيلماً أولاً.";return;}
  if(!subtitleServerUrl()){hint.textContent="أضف رابط خادم الترجمة العربية من الإعدادات ⚙ أولاً.";return;}
  hint.textContent="جارٍ البحث عن ترجمة عربية…";
- const res=await fetchArabicSubtitle(c.name);
- if(res){applyWebSubtitle(res.content,"العربية - تلقائي");hint.textContent="تم العثور على ترجمة عربية ✓";}
- else hint.textContent="لم تُعثر على ترجمة عربية لهذا العنوان. جرّب ملف ترجمة من الجهاز.";
+ const res=await fetchArabicSubtitle(c.subtitleQuery||c.name,{year:c.subtitleYear||""});
+ if(res){applyWebSubtitle(res.content,res.translated?"العربية - ترجمة آلية":"العربية - تلقائي");hint.textContent=res.translated?"تمت ترجمة الترجمة إلى العربية ✓":"تم العثور على ترجمة عربية ✓";}
+ else hint.textContent="لم تُعثر على ترجمة لهذا العنوان. جرّب بعد لحظات أو حمّل ملف ترجمة من الجهاز.";
 });
 $("#playerPickSubtitle")?.addEventListener("click",()=>$("#playerSubtitleFile").click());
 $("#playerSubtitleFile")?.addEventListener("change",async e=>{
@@ -1255,7 +1258,7 @@ $("#detailsPlay").onclick=()=>{
  $("#detailsDialog").close();
  if(m.local){getLocalFile(m.id).then(b=>{if(b)playLocal(m.title,URL.createObjectURL(b));}).catch(()=>{});return;}
  const url=m.url||prompt(`أدخل رابط تشغيل ${localizedTitle(m)} بصيغة MP4 أو M3U8:`);
- if(url&&/^https?:\/\//i.test(url.trim()))playMovieWithSelectedPlayer(localizedTitle(m),url.trim());
+ if(url&&/^https?:\/\//i.test(url.trim()))playMovieWithSelectedPlayer(localizedTitle(m),url.trim(),m.year||"",m.title||localizedTitle(m));
  else if(url)alert("يرجى إدخال رابط يبدأ بـ https:// أو http://");
 };
 $("#detailsTranslate").onclick=async()=>{
@@ -1385,10 +1388,10 @@ $("#moviePlayerSettings")?.addEventListener("click",()=>{const d=$("#moviePlayer
 $("#closeMoviePlayerDialog")?.addEventListener("click",()=>$("#moviePlayerDialog")?.close());
 $("#saveMoviePlayer")?.addEventListener("click",()=>{localStorage.setItem(MOVIE_PLAYER_KEY,$("#moviePlayerSelect").value);updateMoviePlayerLabel();$("#moviePlayerDialog")?.close();});
 updateMoviePlayerLabel();
-function playMovieWithSelectedPlayer(title,url){
+function playMovieWithSelectedPlayer(title,url,year,searchTitle){
  const player=getMoviePlayer();
  if(player!=="builtin"&&window.TobyNative&&typeof TobyNative.playExternal==="function"){TobyNative.playExternal(url,player);return;}
- play({name:title,url,movie:true});
+ play({name:title,url,movie:true,subtitleQuery:searchTitle||title,subtitleYear:year||""});
 }
 $("#moviesSection").addEventListener("click",async e=>{
  const folderBtn=e.target.closest("[data-folder]");
@@ -1413,7 +1416,7 @@ $("#moviesSection").addEventListener("click",async e=>{
    playLocal(m.title,URL.createObjectURL(blob));
    return;
  }
- const url=m?.url||prompt(`أدخل رابط تشغيل ${title} بصيغة MP4 أو M3U8:`);if(url&&/^https?:\/\//i.test(url.trim()))playMovieWithSelectedPlayer(title,url.trim());else if(url)alert("يرجى إدخال رابط يبدأ بـ https:// أو http://");
+ const url=m?.url||prompt(`أدخل رابط تشغيل ${title} بصيغة MP4 أو M3U8:`);if(url&&/^https?:\/\//i.test(url.trim()))playMovieWithSelectedPlayer(title,url.trim(),m?.year||"",m?.title||title);else if(url)alert("يرجى إدخال رابط يبدأ بـ https:// أو http://");
 });
 $("#addMovieTitle").onclick=async()=>{const input=$("#movieTitleInput"),title=input.value.trim(),status=$("#movieLookupStatus");if(!title)return;status.textContent="جارٍ البحث في TMDB…";try{const found=await lookupPoster(title);if(!found){status.textContent="لم نعثر على غلاف في TMDB. جرّب الاسم بالإنجليزية.";return;}const existing=movies.find(m=>m.title.toLowerCase()===title.toLowerCase());if(existing){Object.assign(existing,{poster:found.poster,tmdbPoster:true,type:found.type,genre:found.genre,year:found.year,overview:found.overview});}else{movies.push(normalizeMovie({id:"m-"+Date.now(),title:found.title,type:found.type,poster:found.poster,tmdbPoster:true,genre:found.genre,year:found.year,releaseDate:found.releaseDate||"",rating:found.rating||0,originalLanguage:found.originalLanguage||"",source:"TMDB",overview:found.overview}));if(autoTranslateEnabled())translateMovieMeta(movies[movies.length-1]).catch(()=>{});}saveMovies();renderMovies();input.value="";status.textContent="تم جلب الغلاف والتفاصيل من TMDB تلقائياً.";}catch(e){status.textContent=e.message||"تعذّر الاتصال بـ TMDB.";}};
 $("#movieTitleInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("#addMovieTitle").click();});
