@@ -30,6 +30,9 @@ def add_cors_headers(response):
     response.headers["Access-Control-Allow-Methods"] = "GET, OPTIONS"
     response.headers["Access-Control-Allow-Headers"] = "Content-Type, Accept"
     response.headers["Access-Control-Max-Age"] = "86400"
+    # The TV and PC app load the live page; never let the browser show a stale UI.
+    if request.path.startswith("/toby"):
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 def api_headers():
@@ -46,7 +49,11 @@ def contains_arabic(text):
 
 @app.get("/health")
 def health():
-    return jsonify({"status": "ok", "service": "TOBY Arabic subtitle server"})
+    return jsonify({
+        "status": "ok",
+        "service": "TOBY Arabic subtitle server",
+        "translator": "ai" if AI_API_KEY else "google-neural",
+    })
 
 @app.get("/toby")
 @app.get("/toby/")
@@ -310,6 +317,11 @@ def _candidates(entries, arabic, query_tokens=None):
 # ===== Translate a non-Arabic subtitle to Arabic (free Google endpoint) =====
 
 TRANSLATE_URL = "https://clients5.google.com/translate_a/t"
+# Optional AI translator (any OpenAI-compatible API). When AI_API_KEY is set,
+# subtitles are translated with the AI model first; Google neural translation is the fallback.
+AI_API_KEY = os.environ.get("AI_API_KEY", "").strip()
+AI_BASE_URL = (os.environ.get("AI_BASE_URL", "").strip() or "https://api.openai.com/v1").rstrip("/")
+AI_MODEL = (os.environ.get("AI_MODEL", "").strip() or "gpt-4o-mini")
 _SRT_TIME_RE = re.compile(r"-->\s*\d{1,2}:\d{2}")
 _ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06ff]")
 
@@ -335,8 +347,8 @@ def _needs_translation(text):
     return sum(1 for ch in text if ch.isalpha()) >= 2
 
 
-def _translate_chunk(texts, timeout=15):
-    """Translate one block of cue lines. Returns a list with the same length or None."""
+def _google_chunk(texts, timeout=15):
+    """Translate one block of cue lines with Google neural translation."""
     joined = "\n".join(texts)
     try:
         r = requests.post(
@@ -362,6 +374,62 @@ def _translate_chunk(texts, timeout=15):
     return parts
 
 
+def _ai_chunk(texts, timeout=45):
+    """Translate one block of cue lines with an AI model. Returns None if unavailable."""
+    if not AI_API_KEY:
+        return None
+    numbered = "\n".join("%d| %s" % (i + 1, t) for i, t in enumerate(texts))
+    system = (
+        "You are a professional subtitle translator. Translate every numbered line to natural, "
+        "modern Arabic suitable for subtitles. Keep names and numbers. Do not add explanations. "
+        "Answer ONLY with lines formatted exactly as 'number| Arabic translation', one line "
+        "for each input line, in the same order."
+    )
+    try:
+        r = requests.post(
+            AI_BASE_URL + "/chat/completions",
+            json={
+                "model": AI_MODEL,
+                "temperature": 0.2,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": numbered},
+                ],
+            },
+            headers={"Authorization": "Bearer " + AI_API_KEY, "Content-Type": "application/json"},
+            timeout=timeout,
+        )
+        if r.status_code != 200:
+            return None
+        payload = r.json() or {}
+        content = ((payload.get("choices") or [{}])[0].get("message") or {}).get("content", "")
+    except (requests.RequestException, ValueError, IndexError, AttributeError):
+        return None
+    found = {}
+    for line in str(content).splitlines():
+        line = line.strip().strip("*#- ")
+        if "|" not in line:
+            continue
+        head, body = line.split("|", 1)
+        head = head.strip().strip(".)")
+        if head.isdigit():
+            idx = int(head)
+            if 1 <= idx <= len(texts) and body.strip():
+                found[idx] = body.strip()
+    if len(found) != len(texts):
+        return None
+    return [found[i + 1] for i in range(len(texts))]
+
+
+def _translate_chunk(texts, timeout=15):
+    """Translate one block of cue lines. Returns a list with the same length or None."""
+    if AI_API_KEY:
+        out = _ai_chunk(texts)
+        if out is not None:
+            return out
+    return _google_chunk(texts, timeout)
+
+
 def translate_texts_to_arabic(texts):
     todo = [i for i, s in enumerate(texts) if _needs_translation(s)]
     if not todo:
@@ -369,7 +437,7 @@ def translate_texts_to_arabic(texts):
     batches, idxs, chunk, size = [], [], [], 0
     for i in todo:
         piece = texts[i][:1200]
-        if chunk and (size + len(piece) > 1400 or len(chunk) >= 24):
+        if chunk and (size + len(piece) > 1700 or len(chunk) >= 28):
             batches.append((idxs, chunk))
             idxs, chunk, size = [], [], 0
         chunk.append(piece)
@@ -381,17 +449,20 @@ def translate_texts_to_arabic(texts):
     results = list(texts)
     done = 0
 
+    def translate_pieces(pieces, depth=0):
+        out = _translate_chunk(pieces)
+        if out is not None:
+            return out
+        if len(pieces) == 1 or depth >= 6:
+            return [None] * len(pieces)
+        mid = len(pieces) // 2
+        return translate_pieces(pieces[:mid], depth + 1) + translate_pieces(pieces[mid:], depth + 1)
+
     def run(batch):
         ids, pieces = batch
-        out = _translate_chunk(pieces)
-        if out is None:
-            out = []
-            for piece in pieces:
-                one = _translate_chunk([piece])
-                out.append(one[0] if one else None)
-        return ids, out
+        return ids, translate_pieces(pieces)
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=5) as pool:
         for ids, out in pool.map(run, batches):
             for i, val in zip(ids, out):
                 if val:
