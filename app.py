@@ -2,6 +2,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode, urljoin, urlparse
 
@@ -243,12 +244,58 @@ def _os_download(file_id, headers):
     return content
 
 
-def _candidates(entries, arabic):
+STOP_WORDS = {"the", "a", "an", "le", "la", "les", "un", "une", "des", "de", "du", "el",
+              "los", "las", "o", "os", "as", "der", "die", "das", "ein", "eine", "et", "and",
+              "of", "y", "al"}
+
+
+def _norm_title(text):
+    s = unicodedata.normalize("NFKD", str(text or ""))
+    s = "".join(ch for ch in s if not unicodedata.combining(ch)).lower()
+    s = re.sub(r"[^a-z0-9\u0600-\u06ff]+", " ", s)
+    return " ".join(s.split())
+
+
+def title_tokens(text):
+    return [t for t in _norm_title(text).split() if len(t) >= 2 and t not in STOP_WORDS]
+
+
+def _is_relevant(query_tokens, attrs):
+    """Reject subtitles of other films (OpenSubtitles search is not exact)."""
+    if not query_tokens:
+        return True
+    fd = (attrs or {}).get("feature_details") or {}
+    title_tokens_list = []
+    for value in (fd.get("title"), fd.get("original_title"), fd.get("movie_name")):
+        title_tokens_list.extend(title_tokens(value))
+    release_text = " ".join(str((attrs or {}).get(k) or "") for k in ("release", "release_group"))
+    candidate = set(title_tokens_list) | set(title_tokens(release_text))
+    if not candidate:
+        # No title data in the result: cannot judge, keep it.
+        return True
+    haystack = " " + _norm_title(texts_for_match(attrs)) + " "
+    matched = [t for t in query_tokens if t in candidate or (" " + t + " ") in haystack]
+    if len(matched) / len(query_tokens) >= 0.6:
+        return True
+    title_set = set(title_tokens_list)
+    return bool(title_set) and title_set.issubset(set(query_tokens))
+
+
+def texts_for_match(attrs):
+    fd = (attrs or {}).get("feature_details") or {}
+    parts = [fd.get("title"), fd.get("original_title"), fd.get("movie_name"),
+             (attrs or {}).get("release"), (attrs or {}).get("release_group")]
+    return " ".join(str(p) for p in parts if p)
+
+
+def _candidates(entries, arabic, query_tokens=None):
     out = []
-    for entry in (entries or [])[:60]:
+    for entry in (entries or [])[:80]:
         attrs = entry.get("attributes") or {}
         lang = norm_lang(attrs.get("language"))
         if arabic != (lang == "ar"):
+            continue
+        if query_tokens and not _is_relevant(query_tokens, attrs):
             continue
         files = [f for f in (attrs.get("files") or []) if f.get("file_id")]
         if not files:
@@ -439,6 +486,7 @@ def subtitle():
     try:
         headers = api_headers()
         searches = [(query, year), (query, "")] if year else [(query, "")]
+        query_tokens = title_tokens(query)
         upstream_error = None
 
         # 1) Arabic subtitle from OpenSubtitles.
@@ -451,7 +499,7 @@ def subtitle():
             if found:
                 entries = found
                 break
-        for _rank, _score, file_id, attrs, _lang in _candidates(entries, True):
+        for _rank, _score, file_id, attrs, _lang in _candidates(entries, True, query_tokens):
             content = _os_download(file_id, headers)
             if content and contains_arabic(content):
                 result = _arabic_result(content, attrs)
@@ -473,7 +521,7 @@ def subtitle():
                 upstream_error = status
                 continue
             tried = 0
-            for _rank, _score, file_id, attrs, lang in _candidates(found, False):
+            for _rank, _score, file_id, attrs, lang in _candidates(found, False, query_tokens):
                 if tried >= 2:
                     break
                 tried += 1
