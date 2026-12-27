@@ -1,0 +1,123 @@
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+import requests
+from flask import Flask, jsonify, request
+from subdl_provider import find_arabic_subtitle
+
+app = Flask(__name__)
+API_BASE = "https://api.opensubtitles.com/api/v1"
+USER_AGENT = "TOBY-TV/1.1 (Arabic subtitle service)"
+
+
+@app.after_request
+def add_cors_headers(response):
+    # Allows the TOBY web player (PC browser / Android WebView) to call this server.
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Methods"] = "GET, OPTIONS"
+    response.headers["Access-Control-Allow-Headers"] = "Content-Type, Accept"
+    response.headers["Access-Control-Max-Age"] = "86400"
+    return response
+
+def api_headers():
+    key = os.environ.get("OPENSUBTITLES_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("OPENSUBTITLES_API_KEY is not configured")
+    return {"Api-Key": key, "User-Agent": USER_AGENT, "Accept": "application/json"}
+
+def contains_arabic(text):
+    # Reject incorrectly tagged Portuguese/English/etc. subtitle files.
+    arabic_letters = sum(1 for ch in text if "\u0600" <= ch <= "\u06ff")
+    letters = sum(1 for ch in text if ch.isalpha())
+    return arabic_letters >= 8 and (letters == 0 or arabic_letters / letters >= 0.15)
+
+@app.get("/health")
+def health():
+    return jsonify({"status": "ok", "service": "TOBY Arabic subtitle server"})
+
+@app.get("/subtitle")
+def subtitle():
+    query = (request.args.get("query") or "").strip()
+    year = (request.args.get("year") or "").strip()
+    if year.isdigit() and len(year) == 4:
+        query = f"{query} {year}"
+    if len(query) < 2 or len(query) > 180:
+        return jsonify({"error": "invalid_query"}), 400
+    try:
+        headers = api_headers()
+        search = requests.get(
+            API_BASE + "/subtitles",
+            params={"languages": "ar", "query": query},
+            headers=headers, timeout=18
+        )
+        if search.status_code != 200:
+            return jsonify({"error": "subtitle_search_failed", "upstream_status": search.status_code}), 502
+
+        entries = (search.json() or {}).get("data") or []
+        selected_file = None
+        selected_attrs = None
+
+        # Never trust the search filter alone: verify the language field on every result.
+        for entry in entries[:30]:
+            attrs = entry.get("attributes") or {}
+            lang = str(attrs.get("language") or "").lower()
+            if lang not in ("ar", "ara", "arabic"):
+                continue
+            for item in (attrs.get("files") or []):
+                if item.get("file_id"):
+                    selected_attrs, selected_file = attrs, item
+                    break
+            if selected_file:
+                break
+
+        if not selected_file:
+            fallback = find_arabic_subtitle(query)
+            if fallback:
+                return jsonify({"found": True, "format": fallback["format"],
+                                "content": fallback["content"], "language": "ar",
+                                "source": fallback["source"]})
+            return jsonify({"found": False, "reason": "no_verified_arabic_subtitle"}), 404
+
+        download = requests.post(
+            API_BASE + "/download",
+            json={"file_id": selected_file["file_id"], "sub_format": "srt"},
+            headers={**headers, "Content-Type": "application/json"},
+            timeout=18
+        )
+        if download.status_code != 200:
+            fallback = find_arabic_subtitle(query)
+            if fallback:
+                return jsonify({"found": True, "format": fallback["format"],
+                                "content": fallback["content"], "language": "ar",
+                                "source": fallback["source"]})
+            return jsonify({"error": "subtitle_download_failed", "upstream_status": download.status_code}), 502
+
+        link = (download.json() or {}).get("link")
+        if not link:
+            return jsonify({"error": "missing_download_link"}), 502
+        file_response = requests.get(link, timeout=25)
+        file_response.raise_for_status()
+        content = file_response.content.decode("utf-8-sig", errors="replace")
+        if "-->" not in content or not contains_arabic(content):
+            return jsonify({"found": False, "reason": "subtitle_content_not_arabic"}), 404
+        if len(content.encode("utf-8")) > 5 * 1024 * 1024:
+            return jsonify({"error": "subtitle_too_large"}), 502
+
+        return jsonify({
+            "found": True,
+            "format": "srt",
+            "content": content,
+            "release": selected_attrs.get("release", ""),
+            "language": "ar"
+        })
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 503
+    except requests.RequestException:
+        return jsonify({"error": "upstream_unavailable"}), 502
+    except Exception:
+        app.logger.exception("Subtitle request failed")
+        return jsonify({"error": "internal_error"}), 500
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "10000")))

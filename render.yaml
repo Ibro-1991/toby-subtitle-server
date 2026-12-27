@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: toby-subtitle-server
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    healthCheckPath: /health
+    envVars:
+      - key: OPENSUBTITLES_API_KEY
+        sync: false
+      - key: SUBDL_API_KEY
+        sync: false
