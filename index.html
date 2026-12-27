@@ -531,6 +531,29 @@ input,select{background:#10141d;border-color:#262c3d;border-radius:11px}
 .details-kv .k{color:#8f97a8}
 @media(max-width:700px){.lib-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.lib-row{grid-auto-columns:max(118px,42%);gap:11px}.home-hero{width:94%;min-height:260px}.category-cards{width:94%}}
 </style>
+
+<style id="toby-v24">
+/* ===== TOBY v23.2: تثبيت سرعة التحكم على التلفزيون ===== */
+/* إزالة التأثيرات الثقيلة على المعالج (تمويه خلفية، ظلال متحركة) */
+.topbar,.settings-float,.live-categories,.live-channels,.lib-badge,.dialog-card,.hero-tag,body.live-mode .live-categories,body.live-mode .live-channels{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.lib-badge{background:rgba(8,10,14,.94)!important}
+dialog::backdrop{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(0,0,0,.72)!important}
+.hero-bg{filter:none!important}
+/* إطار التركيز يظهر فوراً بدون حركة أو ظل */
+.lib-card,.folder-card,.category-card,.channel-row,.lib-chip,.lib-actions button,.category-arrow,.settings-float,.nav{transition:none!important}
+.lib-card{box-shadow:none!important}
+.lib-card:hover,.lib-card:focus-within{transform:none!important;box-shadow:none!important}
+.folder-card{box-shadow:none!important}
+.folder-card:hover,.folder-card:focus-visible{transform:none!important;box-shadow:none!important;border-color:#ffd772!important}
+.category-card{box-shadow:none!important}
+.category-card:hover,.category-card:focus-visible{transform:none!important;box-shadow:none!important;border-color:#f2c15c!important}
+.channel-row:hover,.channel-row:focus-visible{transform:none!important}
+:focus-visible,[tabindex="0"]:focus{box-shadow:none!important;outline:3px solid #f0d58b!important;outline-offset:2px!important}
+.lib-play:focus-visible{outline:none!important}
+.lib-play:focus .lib-poster{outline:3px solid #f2c15c!important;outline-offset:-1px!important}
+.lib-row,.folder-row,.lib-chips{scroll-snap-type:none!important}
+html{scroll-behavior:auto!important}
+</style>
 </head>
 <body>
 <div id="introSplash" class="intro-splash" aria-hidden="true">
@@ -1003,7 +1026,7 @@ let channels=loadChannels().map(normalizeChannel), favorites=new Set(JSON.parse(
 const defaultMovies=[];
 let movies=JSON.parse(localStorage.getItem("toby.movies")||"null")||defaultMovies.slice();
 // المكتبة محفوظة في IndexedDB لأن مساحة localStorage لا تكفي القوائم الكبيرة.
-const PAGE_SIZE=60;let shownCount=PAGE_SIZE,shownKind="";
+const PAGE_SIZE=36;let shownCount=PAGE_SIZE,shownKind="";
 let libraryDbPromise=null;
 function openLibraryDb(){return libraryDbPromise||(libraryDbPromise=new Promise((res,rej)=>{const r=indexedDB.open("toby-library",1);r.onupgradeneeded=()=>r.result.createObjectStore("data");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}));}
 async function readLibrary(){const db=await openLibraryDb();return new Promise((res,rej)=>{const q=db.transaction("data","readonly").objectStore("data").get("movies");q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});}
@@ -1070,13 +1093,13 @@ const libraryReady=(async()=>{
  if(movies.length<beforeDedupe)console.info("تم حذف التكرارات من المكتبة:",beforeDedupe-movies.length);
 })();
 libraryReady.then(writeLibrary).then(()=>{render();renderMovies();renderHomeHero();}).catch(e=>console.warn("Library save:",e));
-function saveMovies(){return libraryReady.then(writeLibrary);}
+function saveMovies(){invalidateLibMemo();return libraryReady.then(writeLibrary);}
 function moviePosterFallback(title){
  const safe=String(title||"TOBY CINEMA").replace(/[<>&]/g,"").slice(0,42);
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900" viewBox="0 0 600 900"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#252016"/><stop offset="1" stop-color="#080a10"/></linearGradient></defs><rect width="600" height="900" fill="url(#g)"/><circle cx="300" cy="300" r="170" fill="#c9a45c" opacity=".10"/><path d="M0 690L600 450V900H0Z" fill="#c9a45c" opacity=".08"/><text x="300" y="430" text-anchor="middle" fill="#d8b56c" font-family="Arial,sans-serif" font-size="38" font-weight="bold">TOBY CINEMA</text><text x="300" y="510" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="30">${safe}</text></svg>`;
  return "data:image/svg+xml;charset=UTF-8,"+encodeURIComponent(svg);
 }
-let libCat="",libQuery="",libRows=6,libSortBy="recent",libYear="",libLang="",libFolder="",metaMode="full";
+let libCat="",libQuery="",libRows=4,libSortBy="recent",libYear="",libLang="",libFolder="",metaMode="full";
 function movieYearOf(m){const y=String(m.year||"").match(/^(19|20)\d{2}$/);return y?y[0]:"";}
 function isModernMovie(m){const y=Number(movieYearOf(m))||0;return y>=new Date().getFullYear()-3||/lancamento|lançamento|لانسيامينتوس|أحدث الإصدارات/i.test(`${m.title||""} ${m.genre||""}`);}
 function sortMovies(list){
@@ -1094,41 +1117,63 @@ function movieCard(m){
  const badge=m.type==="series"?"مسلسل":(movieYearOf(m)||"HD");
  return `<div class="lib-card"><button type="button" class="lib-play" data-movie="${esc(m.title)}" data-movie-id="${esc(m.id||"")}"><span class="lib-poster"><img src="${esc(poster)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${moviePosterFallback(m.title)}'"><span class="lib-badge">${esc(badge)}</span></span><span class="lib-name" title="${esc(title)}">${esc(title)}</span><span class="lib-meta"><span class="meta-badges">${metaBadges(m,metaMode!=="compact")}</span></span></button><div class="lib-actions">${m.local?"":`<button type="button" data-trailer="${esc(m.id||"")}">▶ تريلر</button>`}<button type="button" data-details="${esc(m.id||"")}">ⓘ التفاصيل</button>${m.local?`<button type="button" data-delete-local="${esc(m.id)}">حذف</button>`:""}</div></div>`;
 }
+let libMemo={};
+function invalidateLibMemo(){libMemo={};}
 function renderMovies(){
  const grid=$("#movieGrid");if(!grid)return;
  const kind=view==="series"?"series":"movie";
- if(shownKind!==kind){shownKind=kind;shownCount=PAGE_SIZE;libCat="";libQuery="";libRows=6;libYear="";libLang="";libFolder="";$("#libSearch").value="";}
- const all=sortMovies(movies.filter(m=>(m.type||"movie")===kind));
+ if(shownKind!==kind){shownKind=kind;shownCount=PAGE_SIZE;libCat="";libQuery="";libRows=4;libYear="";libLang="";libFolder="";$("#libSearch").value="";}
+ const mk=kind+"|"+libSortBy;
+ let M=libMemo[mk];
+ if(!M){
+  const all=sortMovies(movies.filter(m=>(m.type||"movie")===kind));
+  const langs=[...new Set(all.map(m=>m.originalLanguage).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar"));
+  const nowY=new Date().getFullYear();
+  const modernList=all.filter(isModernMovie);
+  const arabicList=kind==="movie"?all.filter(isArabicContent):[];
+  const foreignList=kind==="movie"?all.filter(m=>!isArabicContent(m)):[];
+  const newest=all.slice(-12).reverse();
+  const yc=new Map();
+  for(const m of all){const y=Number(movieYearOf(m));if(y>=2015&&y<=nowY+1)yc.set(String(y),(yc.get(String(y))||0)+1);}
+  const years=[...yc].sort((a,b)=>Number(b[0])-Number(a[0])).slice(0,6);
+  M=libMemo[mk]={all,langs,modernList,arabicList,foreignList,newest,years,nowY,yg:{},groups:{}};
+ }
+ const all=M.all;
  const langSel=$("#libLang");
  if(langSel){
-  const langs=[...new Set(all.map(m=>m.originalLanguage).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar"));
-  const sig=langs.join(",");
-  if(langSel.dataset.langs!==sig){langSel.innerHTML='<option value="">كل اللغات</option>'+langs.map(l=>`<option value="${esc(l)}">${esc(l)}</option>`).join("");langSel.dataset.langs=sig;}
-  if(!langs.includes(libLang))libLang="";
+  const sig=M.langs.join(",");
+  if(langSel.dataset.langs!==sig){langSel.innerHTML='<option value="">كل اللغات</option>'+M.langs.map(l=>`<option value="${esc(l)}">${esc(l)}</option>`).join("");langSel.dataset.langs=sig;}
+  if(!M.langs.includes(libLang))libLang="";
   langSel.value=libLang;
  }
- const byLang=libLang?all.filter(m=>m.originalLanguage===libLang):all;
  const yearSel=$("#libYear");
  if(yearSel){
-  const years=[...new Set(byLang.map(m=>m.year).filter(Boolean))].sort((a,b)=>Number(b)-Number(a));
-  if(yearSel.dataset.years!==years.join(",")){
-   yearSel.innerHTML='<option value="">كل السنوات</option>'+years.map(y=> `<option value="${esc(y)}">${esc(y)}</option>`).join("");
-   yearSel.dataset.years=years.join(",");
+  let Y=M.yg[libLang];
+  if(!Y){const ys=[...new Set((libLang?all.filter(m=>m.originalLanguage===libLang):all).map(m=>m.year).filter(Boolean))].sort((a,b)=>Number(b)-Number(a));Y=M.yg[libLang]={list:ys,sig:ys.join(",")};}
+  if(yearSel.dataset.years!==Y.sig){
+   yearSel.innerHTML='<option value="">كل السنوات</option>'+Y.list.map(y=>`<option value="${esc(y)}">${esc(y)}</option>`).join("");
+   yearSel.dataset.years=Y.sig;
   }
-  yearSel.value=years.includes(libYear)?libYear:"";
-  if(!years.includes(libYear))libYear="";
+  yearSel.value=Y.list.includes(libYear)?libYear:"";
+  if(!Y.list.includes(libYear))libYear="";
  }
- const yearFiltered=libYear?byLang.filter(m=>m.year===libYear):byLang;
- let baseList=yearFiltered;
- if(libFolder==="new")baseList=byLang.filter(isModernMovie);
- else if(libFolder==="ar")baseList=byLang.filter(isArabicContent);
- else if(libFolder==="foreign")baseList=byLang.filter(m=>!isArabicContent(m));
- else if(libFolder==="added")baseList=[...byLang].slice(-30).reverse();
- else if(libFolder.startsWith("year:"))baseList=byLang.filter(m=>movieYearOf(m)===libFolder.slice(5));
- else if(libFolder.startsWith("genre:"))baseList=byLang.filter(m=>(localizedGenre(m)||(kind==="series"?"مسلسل":"فيلم"))===libFolder.slice(6));
- const groups=new Map();
- for(const m of baseList){const g=localizedGenre(m)||(kind==="series"?"مسلسل":"فيلم");if(!groups.has(g))groups.set(g,[]);groups.get(g).push(m);}
- const sorted=[...groups].sort((a,b)=>b[1].length-a[1].length);
+ const gk=mk+"|"+libLang+"|"+libYear+"|"+libFolder;
+ let G=M.groups[gk];
+ if(!G){
+  const byLang=libLang?all.filter(m=>m.originalLanguage===libLang):all;
+  const yearFiltered=libYear?byLang.filter(m=>m.year===libYear):byLang;
+  let baseList=yearFiltered;
+  if(libFolder==="new")baseList=byLang.filter(isModernMovie);
+  else if(libFolder==="ar")baseList=byLang.filter(isArabicContent);
+  else if(libFolder==="foreign")baseList=byLang.filter(m=>!isArabicContent(m));
+  else if(libFolder==="added")baseList=[...byLang].slice(-30).reverse();
+  else if(libFolder.startsWith("year:"))baseList=byLang.filter(m=>movieYearOf(m)===libFolder.slice(5));
+  else if(libFolder.startsWith("genre:"))baseList=byLang.filter(m=>(localizedGenre(m)||(kind==="series"?"مسلسل":"فيلم"))===libFolder.slice(6));
+  const groups=new Map();
+  for(const m of baseList){const g=localizedGenre(m)||(kind==="series"?"مسلسل":"فيلم");if(!groups.has(g))groups.set(g,[]);groups.get(g).push(m);}
+  G=M.groups[gk]={baseList,groups,sorted:[...groups].sort((a,b)=>b[1].length-a[1].length)};
+ }
+ const baseList=G.baseList,groups=G.groups,sorted=G.sorted;
  if(libCat&&!groups.has(libCat))libCat="";
  if($("#libCount"))$("#libCount").textContent=`${baseList.length} ${kind==="series"?"مسلسلاً":"فيلماً"} • ${groups.size} تصنيف`;
  const focused=document.activeElement,key=focused&&(focused.dataset.movieId?["movieId",focused.dataset.movieId]:focused.dataset.cat!==undefined?["cat",focused.dataset.cat]:null);
@@ -1145,41 +1190,35 @@ function renderMovies(){
   if(list.length>shownCount)html+=`<button type="button" class="gold-btn lib-more" data-more>عرض المزيد (${shownCount} من ${list.length})</button>`;
  }else{
   const row=(title,list,cat,action)=>`<div class="lib-head"><h3>${esc(title)}</h3>${action||(cat?`<button type="button" class="lib-all" data-cat="${esc(cat)}">عرض الكل ‹</button>`:"")}</div><div class="lib-row">${list.map(movieCard).join("")}</div>`;
-  const newest=all.slice(-12).reverse();
+  const newest=M.newest;
   const folderBtn=(icon,label,sub,folder,extra="")=>`<button type="button" class="folder-card${extra}" data-folder="${esc(folder)}"><span class="folder-emoji">${icon}</span><b>${esc(label)}</b><small>${esc(sub)}</small></button>`;
   if(kind==="movie"){
-   const nowY=new Date().getFullYear();
-   const modernList=all.filter(isModernMovie).sort((a,b)=>(Number(movieYearOf(b))||0)-(Number(movieYearOf(a))||0)||String(b.addedAt||"").localeCompare(String(a.addedAt||"")));
-   const arabicList=all.filter(isArabicContent);
-   const foreignList=all.filter(m=>!isArabicContent(m));
-   const yc=new Map();
-   for(const m of all){const y=Number(movieYearOf(m));if(y>=2015&&y<=nowY+1)yc.set(String(y),(yc.get(String(y))||0)+1);}
-   const years=[...yc].sort((a,b)=>Number(b[0])-Number(a[0])).slice(0,10);
+   const nowY=M.nowY,modernList=M.modernList,arabicList=M.arabicList,foreignList=M.foreignList;
    html=`<div class="lib-head lib-head-folders"><h3>📁 الأفلام — مجلدات احترافية</h3><span class="count">${all.length} فيلم</span></div><div class="folder-row">`+
     folderBtn("✨","أحدث الإصدارات",`${modernList.length} فيلم • ${nowY}`,"new"," folder-new")+
     folderBtn("🎬","أفلام عربية",`${arabicList.length} فيلم`,"ar")+
     folderBtn("🌍","أفلام أجنبية",`${foreignList.length} فيلم`,"foreign")+
     folderBtn("🆕","أُضيف حديثاً",`${Math.min(30,all.length)} فيلم`,"added")+
-    years.map(([y,n])=>folderBtn("📅",y,`${n} فيلم`,"year:"+y)).join("")+`</div>`;
-   if(modernList.length)html+=row("🔥 أحدث الأفلام",modernList.slice(0,16),"",'<button type="button" class="lib-all" data-folder="new">عرض الكل ‹</button>');
-   if(arabicList.length)html+=row("🎬 أفلام عربية",arabicList.slice(0,16),"",'<button type="button" class="lib-all" data-folder="ar">عرض الكل ‹</button>');
-   if(foreignList.length)html+=row("🌍 أفلام أجنبية",foreignList.slice(0,16),"",'<button type="button" class="lib-all" data-folder="foreign">عرض الكل ‹</button>');
+    M.years.map(([y,n])=>folderBtn("📅",y,`${n} فيلم`,"year:"+y)).join("")+`</div>`;
+   if(modernList.length)html+=row("🔥 أحدث الأفلام",modernList.slice(0,10),"",'<button type="button" class="lib-all" data-folder="new">عرض الكل ‹</button>');
+   if(arabicList.length)html+=row("🎬 أفلام عربية",arabicList.slice(0,10),"",'<button type="button" class="lib-all" data-folder="ar">عرض الكل ‹</button>');
+   if(foreignList.length)html+=row("🌍 أفلام أجنبية",foreignList.slice(0,10),"",'<button type="button" class="lib-all" data-folder="foreign">عرض الكل ‹</button>');
    html+=row("🆕 أضيف حديثاً",newest,"");
   }else{
-   const topGroups=sorted.slice(0,12);
+   const topGroups=sorted.slice(0,8);
    html=`<div class="lib-head lib-head-folders"><h3>📁 المسلسلات — مجلدات</h3><span class="count">${all.length} مسلسل</span></div><div class="folder-row">`+
     folderBtn("🆕","أُضيف حديثاً",`${Math.min(30,all.length)} مسلسل`,"added"," folder-new")+
     topGroups.map(([g,l])=>folderBtn("📺",g,`${l.length} مسلسل`,"genre:"+g)).join("")+`</div>`;
    html+=row("🆕 أضيف حديثاً",newest,"");
   }
-  html+=sorted.slice(0,libRows).map(([g,l])=>row(g,l.slice(0,12),g)).join("");
+  html+=sorted.slice(0,libRows).map(([g,l])=>row(g,l.slice(0,10),g)).join("");
   if(groups.size>libRows)html+=`<button type="button" class="gold-btn lib-more" data-rows>أقسام أكثر</button>`;
  }
  grid.innerHTML=html;
- if(key){const el=[...$("#moviesSection").querySelectorAll("button")].find(b=>b.dataset[key[0]]===key[1]);el?.focus({preventScroll:true});}
+ invalidateFocusList();
+ if(key){const el=[...grid.querySelectorAll("[data-movie-id],[data-cat]")].find(b=>b.dataset[key[0]]===key[1]);if(el)el.focus({preventScroll:true});}
  queueMarkFocusable();
 }
-
 function isArabicContent(m){return m.originalLanguage==="العربية"||/[\u0600-\u06ff]/.test(String(m.title||""));}
 let heroMovie=null;
 function renderHomeHero(){
@@ -1295,6 +1334,7 @@ function render(){
  $("#sectionHeading").textContent=view==="series"?"المسلسلات":view==="movies"?"الأفلام":view==="favorites"?"المفضلة":"البث المباشر";
  $("#sectionDescription").textContent=view==="series"?"تابع مسلسلاتك ومواسمك المفضلة":view==="movies"?"اكتشف مكتبة الأفلام واستمتع بالمشاهدة":"شاهد قنواتك المفضلة مباشرة";
  $("#libraryHeading").textContent=view==="series"?"المسلسلات":"الأفلام";document.body.classList.toggle("library-mode",moviesView);$("#libAdd").hidden=view!=="movies"&&view!=="series";
+ if(!liveView){if(moviesView)renderMovies();if(home)renderHomeHero();queueMarkFocusable();return;}
  const query=$("#search").value.toLowerCase();
  const allChannels=channels;
  const base=allChannels.filter(c=>(view!=="favorites"||favorites.has(c.id))&&`${c.name} ${c.group} ${c.groupAr} ${c.country} ${c.countryAr} ${c.language} ${c.tvgId||""}`.toLowerCase().includes(query));
@@ -1454,7 +1494,7 @@ function play(c){
  }
  // المتصفح: مشغل الويب (HLS) + ترجمة عربية من الخادم
  $("#playerWrap").hidden=false;$("#playingTitle").textContent=c.name;
- $("#playerWrap").scrollIntoView({behavior:"smooth",block:"center"});
+ $("#playerWrap").scrollIntoView({behavior:"auto",block:"center"});
  stopInternalPlayer();
  const src=streamUrl(c.url,c.userAgent,c.referer);
  const startHls=()=>{hls=new Hls({enableWorker:true});hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)$("#playerHint").textContent="تعذّر تشغيل هذه القناة.";});hls.loadSource(src);hls.attachMedia(video);hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));};
@@ -1752,7 +1792,7 @@ $("#translateBatchBtn")?.addEventListener("click",async()=>{
  st.textContent=`تمت ترجمة ${targets.length} عنصر وحفظها ✓`;
 });
 $("#settingsBtn").onclick=()=>$("#settingsDialog").showModal();$("#clearData").onclick=()=>{if(confirm("مسح جميع القنوات والمفضلة من هذا الجهاز؟")){channels=[];favorites.clear();save();render();$("#settingsDialog").close();}};
-function openView(next){view=next;if(next==="live"&&window.TobyNative&&channels.length)setTimeout(()=>play(channels[0]),0);document.querySelectorAll(".nav").forEach(n=>n.classList.toggle("active",n.dataset.view===next));render();if(next==="movies"||next==="series")refreshMoviePosters();window.scrollTo({top:0,behavior:"smooth"});}
+function openView(next){view=next;if(next==="live"&&window.TobyNative&&channels.length)setTimeout(()=>play(channels[0]),0);document.querySelectorAll(".nav").forEach(n=>n.classList.toggle("active",n.dataset.view===next));render();if(next==="movies"||next==="series")refreshMoviePosters();window.scrollTo({top:0,behavior:"auto"});}
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>openView(b.dataset.view));
 document.addEventListener("click",e=>{const b=e.target.closest("[data-open-view]");if(!b)return;e.preventDefault();openView(b.dataset.openView);},true);
 $("#backHome").onclick=()=>openView("home");
@@ -1776,7 +1816,7 @@ function playMovieWithSelectedPlayer(title,url,year,searchTitle){
 }
 $("#moviesSection").addEventListener("click",async e=>{
  const folderBtn=e.target.closest("[data-folder]");
- if(folderBtn){libFolder=folderBtn.dataset.folder;libCat="";libQuery="";shownCount=PAGE_SIZE;renderMovies();window.scrollTo({top:0,behavior:"smooth"});return;}
+ if(folderBtn){libFolder=folderBtn.dataset.folder;libCat="";libQuery="";shownCount=PAGE_SIZE;renderMovies();window.scrollTo({top:0,behavior:"auto"});return;}
  if(e.target.closest("[data-folder-back]")){libFolder="";libCat="";shownCount=PAGE_SIZE;renderMovies();return;}
  const trBtn=e.target.closest("[data-trailer]");
  if(trBtn){const mm=movies.find(x=>String(x.id)===String(trBtn.dataset.trailer));if(mm)openTrailer(mm);return;}
@@ -1819,28 +1859,52 @@ document.addEventListener("keydown",e=>{
 const FOCUS_SEL='button:not([disabled]),input:not([type=hidden]),select,textarea,a[href],[tabindex="0"]';
 function activeScope(){const d=document.querySelector("dialog[open]");if(d)return d;if(!loginGate.hidden)return loginGate;return document.body;}
 function isShown(el){if(el.closest("[hidden]"))return false;const r=el.getBoundingClientRect();return r.width>0&&r.height>0;}
-function focusables(){return [...activeScope().querySelectorAll(FOCUS_SEL)].filter(isShown);}
-function moveFocus(dx,dy){
- const list=focusables();if(!list.length)return;
- const cur=document.activeElement;
- if(!cur||!list.includes(cur)){list[0].focus();return;}
- const a=cur.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2;
- let best=null,bestScore=Infinity;
- for(const el of list){
-  if(el===cur)continue;
-  const b=el.getBoundingClientRect(),bx=b.left+b.width/2,by=b.top+b.height/2;
-  const along=dx*(bx-ax)+dy*(by-ay);
-  if(along<=4)continue;
-  const across=Math.abs(dx?by-ay:bx-ax);
-  const score=along+across*2;
-  if(score<bestScore){bestScore=score;best=el;}
+function focusables(){return focusGeometry().els.map(e=>e.el);}
+let focusGeo=null,focusGeoScope=null;
+function invalidateFocusList(){focusGeo=null;}
+const SCROLL_ANC_SEL=".lib-row,.folder-row,.lib-chips,.lib-grid,.live-channels,.live-categories,.details-dialog,dialog";
+function focusGeometry(){
+ const scope=activeScope();
+ if(focusGeo&&focusGeoScope===scope)return focusGeo;
+ focusGeoScope=scope;
+ const els=[];
+ for(const el of scope.querySelectorAll(FOCUS_SEL)){
+  if(el.closest("[hidden]"))continue;
+  const r=el.getBoundingClientRect();
+  if(!(r.width>0&&r.height>0))continue;
+  const sc=el.closest(SCROLL_ANC_SEL);
+  els.push({el,x:r.left+r.width/2,y:r.top+r.height/2,sc:sc,sl:sc?sc.scrollLeft:0,st:sc?sc.scrollTop:0});
  }
- if(best){best.focus();best.scrollIntoView({block:"nearest",inline:"nearest"});}
+ focusGeo={els,wx:window.scrollX||0,wy:window.scrollY||0};
+ return focusGeo;
 }
+function moveFocus(dx,dy){
+ const cache=focusGeometry(),list=cache.els;if(!list.length)return;
+ const cur=document.activeElement;
+ let ci=-1;for(let i=0;i<list.length;i++){if(list[i].el===cur){ci=i;break;}}
+ if(ci<0){list[0].el.focus({preventScroll:true});list[0].el.scrollIntoView({block:"nearest",inline:"nearest"});return;}
+ const cr=cur.getBoundingClientRect(),ax=cr.left+cr.width/2,ay=cr.top+cr.height/2;
+ const dwx=(window.scrollX||0)-cache.wx,dwy=(window.scrollY||0)-cache.wy;
+ const scDelta=new Map();
+ let best=null,bestScore=Infinity;
+ for(let i=0;i<list.length;i++){
+  if(i===ci)continue;
+  const e=list[i];let x=e.x+dwx,y=e.y+dwy;
+  if(e.sc){let d=scDelta.get(e.sc);if(!d){d=[e.sc.scrollLeft-e.sl,e.sc.scrollTop-e.st];scDelta.set(e.sc,d);}x+=d[0];y+=d[1];}
+  const along=dx*(x-ax)+dy*(y-ay);
+  if(along<=4)continue;
+  const across=Math.abs(dx?y-ay:x-ax);
+  const score=along+across*2;
+  if(score<bestScore){bestScore=score;best=e.el;}
+ }
+ if(best){best.focus({preventScroll:true});best.scrollIntoView({block:"nearest",inline:"nearest"});}
+}
+window.addEventListener("resize",invalidateFocusList);
+document.addEventListener("load",e=>{const t=e.target;if(t&&t.tagName==="IMG")invalidateFocusList();},true);
 // Make channel rows and movie tiles reachable by remote focus
-function markFocusable(){document.querySelectorAll("[data-play]:not([tabindex]),[data-info]:not([tabindex]),[data-fav]:not([tabindex]),[data-movie]:not([tabindex]),[data-details]:not([tabindex]),[data-hero-play]:not([tabindex]),[data-hero-details]:not([tabindex]),[data-hero-trailer]:not([tabindex]),.filter-bar select:not([tabindex])").forEach(el=>el.tabIndex=0);}
+function markFocusable(){document.querySelectorAll("[data-play]:not(button):not([tabindex]),[data-info]:not(button):not([tabindex]),[data-fav]:not(button):not([tabindex]),[data-movie]:not(button):not([tabindex]),[data-details]:not(button):not([tabindex])").forEach(el=>el.tabIndex=0);}
 let focusMarkQueued=false;
-function queueMarkFocusable(){if(focusMarkQueued)return;focusMarkQueued=true;requestAnimationFrame(()=>{focusMarkQueued=false;markFocusable();});}
+function queueMarkFocusable(){invalidateFocusList();if(focusMarkQueued)return;focusMarkQueued=true;requestAnimationFrame(()=>{focusMarkQueued=false;markFocusable();});}
 markFocusable();
 document.addEventListener("keydown",e=>{
  const t=e.target;
@@ -1911,7 +1975,7 @@ function playLocal(name,url){
  stopInternalPlayer();
  window.__localUrl=url;currentPlayingChannel={name,url,local:true};
  $("#playerWrap").hidden=false;$("#playingTitle").textContent=name;
- $("#playerWrap").scrollIntoView({behavior:"smooth",block:"center"});
+ $("#playerWrap").scrollIntoView({behavior:"auto",block:"center"});
  video.src=url;video.play().catch(()=>{});
  $("#playerHint").textContent="فيلم من جهازك. إذا لم يبدأ، تأكد أن الصيغة مدعومة (MP4 أفضل توافقاً).";
 }
