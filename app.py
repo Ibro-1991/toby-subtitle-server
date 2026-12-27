@@ -1,9 +1,12 @@
 import os
+import re
+from urllib.parse import urlencode, urljoin, urlparse
+
 from dotenv import load_dotenv
 
 load_dotenv()
 import requests
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, Response, abort, jsonify, request, send_from_directory, stream_with_context
 from subdl_provider import find_arabic_subtitle
 
 app = Flask(__name__)
@@ -49,6 +52,81 @@ def toby_asset(filename):
     if filename not in TOBY_WEB_FILES:
         abort(404)
     return send_from_directory(APP_DIR, filename)
+
+STREAM_UA = "VLC/3.0.18 LibVLC/3.0.18"
+
+
+def stream_proxy_url(target, ua="", referer=""):
+    query = {"url": target}
+    if ua:
+        query["ua"] = ua
+    if referer:
+        query["ref"] = referer
+    return "/stream?" + urlencode(query)
+
+
+def rewrite_playlist(text, base_url, ua="", referer=""):
+    out = []
+    for line in text.splitlines():
+        s = line.strip()
+        if not s:
+            out.append(line)
+            continue
+        if s.startswith("#"):
+            def repl(match):
+                absolute = urljoin(base_url, match.group(1))
+                return 'URI="' + stream_proxy_url(absolute, ua, referer) + '"'
+            out.append(re.sub(r'URI="([^"]+)"', repl, line))
+        else:
+            out.append(stream_proxy_url(urljoin(base_url, s), ua, referer))
+    return "\n".join(out) + "\n"
+
+
+@app.get("/stream")
+def stream():
+    """HTTPS proxy for IPTV/movie streams (the TV and web players run on https)."""
+    target = (request.args.get("url") or "").strip()
+    parsed = urlparse(target)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        abort(400)
+    ua_arg = (request.args.get("ua") or "").strip()
+    referer = (request.args.get("ref") or "").strip()
+    headers = {"User-Agent": ua_arg or STREAM_UA, "Accept": "*/*"}
+    if referer:
+        headers["Referer"] = referer
+    range_header = request.headers.get("Range")
+    if range_header:
+        headers["Range"] = range_header
+    try:
+        upstream = requests.get(target, headers=headers, stream=True, timeout=(10, 45), allow_redirects=True)
+    except requests.RequestException:
+        abort(502)
+    ctype = (upstream.headers.get("Content-Type") or "").lower()
+    path = urlparse(upstream.url or target).path.lower()
+    is_playlist = ("mpegurl" in ctype) or path.endswith(".m3u8") or path.endswith(".m3u")
+    if is_playlist and upstream.status_code < 400:
+        text = upstream.content.decode("utf-8", "replace")
+        upstream.close()
+        body = rewrite_playlist(text, upstream.url or target, ua_arg, referer)
+        response = Response(body, status=upstream.status_code, content_type="application/vnd.apple.mpegurl")
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    passthrough = {}
+    for name in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
+        value = upstream.headers.get(name)
+        if value:
+            passthrough[name] = value
+
+    def generate():
+        try:
+            for chunk in upstream.iter_content(chunk_size=64 * 1024):
+                if chunk:
+                    yield chunk
+        finally:
+            upstream.close()
+
+    return Response(stream_with_context(generate()), status=upstream.status_code, headers=passthrough)
+
 
 @app.get("/subtitle")
 def subtitle():

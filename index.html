@@ -15,6 +15,10 @@ nav{display:flex;gap:8px;flex:1}.nav,.icon-btn{background:transparent;border:0;p
 .grid{width:90%;max-width:1400px;margin:0 auto 50px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:15px}.empty{grid-column:1/-1;border:1px dashed #4a412e;border-radius:18px;text-align:center;padding:48px 20px;background:#11131a}.empty-icon{font-size:36px;color:var(--gold)}.empty h3{margin:5px}.empty p{color:var(--muted)}
 .channel{background:linear-gradient(145deg,#1b1d25,#101117);border:1px solid var(--line);border-radius:14px;min-height:125px;padding:15px;display:flex;flex-direction:column;justify-content:space-between;gap:12px}.channel:hover{border-color:#927641;transform:translateY(-2px)}.channel-top{display:flex;justify-content:space-between;gap:8px}.channel-name{font-weight:800;overflow-wrap:anywhere}.play-btn{background:#d5b15c;color:#16120a;border:0;border-radius:8px;padding:8px;font-weight:900}.fav{background:none;border:0;color:var(--gold);font-size:20px}
 .player-wrap{width:90%;max-width:1000px;margin:0 auto 50px;background:var(--panel);padding:15px;border:1px solid var(--line);border-radius:16px}.player-head,.player-actions{display:flex;align-items:center;justify-content:space-between;padding:8px}.live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e34e4e;margin-left:9px}video{width:100%;max-height:65vh;background:#000;border-radius:10px;aspect-ratio:16/9}.player-actions{gap:10px;flex-wrap:wrap}.player-actions label{display:flex;gap:8px;align-items:center}
+.player-wrap:fullscreen{max-width:none;width:100vw;height:100vh;margin:0;padding:0;border:0;border-radius:0;background:#000;display:flex;flex-direction:column}
+.player-wrap:fullscreen .player-head{padding:8px 18px;background:#0b0c11}
+.player-wrap:fullscreen video{flex:1 1 0;min-height:0;height:auto;max-height:none;width:100%;aspect-ratio:auto;object-fit:contain;border-radius:0;background:#000}
+.player-wrap:fullscreen .player-actions{padding:8px 18px;background:#0b0c11}
 dialog{background:transparent;border:0;padding:0;color:var(--text);width:min(480px,92vw)}dialog::backdrop{background:#000c;backdrop-filter:blur(5px)}.dialog-card{position:relative;background:#151720;border:1px solid #51452e;border-radius:18px;padding:28px;display:grid;gap:15px}.dialog-card h2{margin:0}.dialog-card label{display:grid;gap:8px}.close{position:absolute;left:18px;top:18px;background:none;border:0;font-size:20px}.or{text-align:center;color:var(--muted)}.file-label input{padding:8px}.small{font-size:12px}.status{color:var(--gold2);min-height:20px}.danger-btn{background:#512a2a;color:#ffdede;border:1px solid #8b4444;border-radius:9px;padding:12px}
 @media(max-width:700px){.topbar{height:auto;min-height:65px;padding:10px 4%;gap:8px;flex-wrap:wrap}.brand{font-size:17px}nav{order:3;width:100%;flex-basis:100%;justify-content:space-around}.nav{padding:7px 10px;font-size:13px}.hero{margin:20px auto 30px;padding:25px 7%;min-height:250px}.hero-art{width:35%;height:160px}.screen{height:115px;font-size:22px}.orb{width:150px;height:150px}.hero h1{font-size:30px}.hero .muted{font-size:13px}.gold-btn{padding:10px 14px;font-size:13px}.toolbar{align-items:flex-start;gap:12px;flex-direction:column}.toolbar input{width:100%}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.channel{min-height:115px;padding:12px}.player-wrap{width:94%;padding:8px}}
 @media(min-width:1100px){.grid{grid-template-columns:repeat(5,1fr)}}
@@ -465,7 +469,7 @@ body.library-mode .movies-section{width:100%;max-width:none;margin:0;padding:12p
 <section class="player-wrap" id="playerWrap" hidden>
   <div class="player-head"><div><span class="live-dot"></span><b id="playingTitle">المشغل</b></div><button id="closePlayer" class="icon-btn">✕</button></div>
   <video id="video" controls playsinline></video>
-  <div class="player-actions"><button class="gold-btn" id="playerAddM3U" type="button" style="padding:8px 12px;font-size:13px">＋ إضافة M3U</button><button class="lib-btn" id="playerArSubtitle" type="button" style="padding:8px 12px;font-size:13px">🌐 ترجمة عربية</button><button class="lib-btn" id="playerPickSubtitle" type="button" style="padding:8px 12px;font-size:13px">＋ ملف ترجمة</button><input id="playerSubtitleFile" type="file" accept=".srt,.vtt,.txt,text/plain" hidden><span class="muted" id="playerHint">يدعم HLS عند توافق الجهاز والمتصفح</span></div>
+  <div class="player-actions"><button class="gold-btn" id="playerAddM3U" type="button" style="padding:8px 12px;font-size:13px">＋ إضافة M3U</button><button class="lib-btn" id="playerFullscreen" type="button" style="padding:8px 12px;font-size:13px">⛶ ملء الشاشة</button><button class="lib-btn" id="playerArSubtitle" type="button" style="padding:8px 12px;font-size:13px">🌐 ترجمة عربية</button><button class="lib-btn" id="playerPickSubtitle" type="button" style="padding:8px 12px;font-size:13px">＋ ملف ترجمة</button><input id="playerSubtitleFile" type="file" accept=".srt,.vtt,.txt,text/plain" hidden><span class="muted" id="playerHint">يدعم HLS عند توافق الجهاز والمتصفح</span></div>
 </section>
 </main>
 <dialog id="mp4Dialog"><form method="dialog" class="dialog-card"><button class="close" value="cancel">✕</button><p class="eyebrow">TOBY CINEMA</p><h2>إضافة فيديو MP4</h2><label>اسم الفيلم<input id="mp4Title" type="text" placeholder="اكتب اسم الفيلم للبحث عن غلافه" required></label><label>رابط ملف MP4<input id="mp4Url" type="url" placeholder="https://example.com/video.mp4" required></label><button class="gold-btn" id="findMp4Poster" type="button">⌕ بحث تلقائي عن الغلاف</button><p id="mp4PosterStatus" class="small muted" role="status"></p><label>رابط الغلاف (اختياري)<input id="mp4PosterUrl" type="url" placeholder="https://example.com/poster.jpg"></label><img id="mp4PosterPreview" alt="معاينة غلاف الفيلم" hidden style="max-width:120px;max-height:170px;object-fit:cover;border-radius:10px;margin:8px auto"><p class="small muted">يمكنك البحث تلقائياً أو لصق رابط صورة الغلاف يدوياً.</p><p class="small muted">أدخل رابط فيديو مباشر بصيغة MP4. يجب أن يسمح مصدر الفيديو بالتشغيل من موقعك.</p><button class="gold-btn" id="saveMp4" type="button">حفظ الفيديو</button><p id="mp4Status" class="status"></p></form></dialog>\n<dialog id="movieM3UDialog"><form method="dialog" class="dialog-card"><button class="close" value="cancel">✕</button><p class="eyebrow">TOBY CINEMA</p><h2>إضافة قائمة أفلام M3U</h2><label>رابط قائمة الأفلام<input id="movieM3UUrl" type="url" placeholder="https://example.com/movies.m3u"></label><button class="gold-btn" id="movieM3ULoadUrl" type="button">تحميل الرابط</button><div class="or">أو</div><button class="gold-btn" id="pickMovieM3U" type="button">اختيار ملف M3U من الجهاز</button><label class="file-label" hidden>اختيار ملف M3U<input id="movieM3UFile" type="file" accept="*/*,.m3u,.m3u8,text/plain,audio/x-mpegurl,application/vnd.apple.mpegurl"></label><label>أو الصق محتوى القائمة<textarea id="movieM3UText" rows="4" placeholder="#EXTM3U ..." style="direction:ltr;font:inherit;background:#14161d;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px"></textarea></label><button class="gold-btn" id="movieM3ULoadText" type="button">استيراد أفلام القائمة</button><p id="movieM3UStatus" class="status"></p></form></dialog>\n<dialog id="playlistDialog"><form method="dialog" class="dialog-card"><button class="close" value="cancel">✕</button><p class="eyebrow">مصادر المشاهدة</p><h2>إضافة قائمة قنوات</h2><label>رابط قائمة M3U / M3U8<input id="playlistUrl" type="url" placeholder="https://example.com/playlist.m3u"></label><button class="gold-btn" id="loadUrl" type="button">تحميل الرابط</button><div class="or">أو</div><button class="gold-btn" id="pickLiveM3U" type="button">اختيار ملف M3U من الجهاز</button><label class="file-label" hidden>اختيار ملف M3U<input id="playlistFile" type="file" accept="*/*,.m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain"></label><label>أو الصق محتوى القائمة هنا<textarea id="playlistText" rows="4" placeholder="#EXTM3U ..." style="direction:ltr;font:inherit;background:#14161d;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px"></textarea></label><button class="gold-btn" id="loadText" type="button">إضافة النص</button><p class="small muted">استخدم قوائم تملك حق الوصول إليها. قد تمنع بعض الخوادم التحميل من المتصفح بسبب CORS.</p><p id="dialogStatus" class="status"></p></form></dialog>
@@ -990,6 +994,24 @@ $("#channelGrid").addEventListener("click",e=>{const g=e.target.closest("[data-g
 let currentPlayingChannel=null;
 function stopInternalPlayer(){if(hls){hls.destroy();hls=null;}clearWebSubtitle();video.pause();video.removeAttribute("src");video.load();if(window.__localUrl){URL.revokeObjectURL(window.__localUrl);window.__localUrl=null;}}
 video.addEventListener("error",()=>{if(currentPlayingChannel&&video.getAttribute("src"))$("#playerHint").textContent="تعذّر تشغيل هذه القناة، جرّب قناة أخرى.";});
+// المشغل يعمل على صفحة https، لذلك روابط http تمر عبر وسيط الخادم /stream
+function streamUrl(u,ua,ref){
+ try{
+  if(!u||!/^http:\/\//i.test(u)||location.protocol!=="https:")return u;
+  const server=subtitleServerUrl();
+  if(!server)return u;
+  let out=new URL(server).origin+"/stream?url="+encodeURIComponent(u);
+  if(ua)out+="&ua="+encodeURIComponent(ua);
+  if(ref)out+="&ref="+encodeURIComponent(ref);
+  return out;
+ }catch(e){return u;}
+}
+function detectStreamKind(u){
+ if(/\.m3u8?(\?|#|$)/i.test(u))return Promise.resolve("hls");
+ if(/\.(mp4|m4v|mkv|webm|mov|avi|flv)(\?|#|$)/i.test(u))return Promise.resolve("file");
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
+ return fetch(u,{headers:{Range:"bytes=0-0"},signal:ctrl.signal}).then(r=>{const ct=(r.headers.get("content-type")||"").toLowerCase();try{if(r.body&&r.body.cancel)r.body.cancel();}catch(e){}return (ct.indexOf("mpegurl")>=0||ct.indexOf("m3u")>=0)?"hls":"file";}).catch(()=>"hls").then(k=>{clearTimeout(timer);return k;});
+}
 function play(c){
  if(!c)return;
  const wantSubtitle=!!(c.movie||c.needSubtitle);
@@ -1008,12 +1030,10 @@ function play(c){
  $("#playerWrap").hidden=false;$("#playingTitle").textContent=c.name;
  $("#playerWrap").scrollIntoView({behavior:"smooth",block:"center"});
  stopInternalPlayer();
- if(window.Hls&&Hls.isSupported()){
-  hls=new Hls({enableWorker:true});
-  hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)$("#playerHint").textContent="تعذّر تشغيل هذه القناة.";});
-  hls.loadSource(c.url);hls.attachMedia(video);
-  hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
- }else{video.src=c.url;video.play().catch(()=>{});}
+ const src=streamUrl(c.url,c.userAgent,c.referer);
+ const startHls=()=>{hls=new Hls({enableWorker:true});hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)$("#playerHint").textContent="تعذّر تشغيل هذه القناة.";});hls.loadSource(src);hls.attachMedia(video);hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));};
+ const startFile=()=>{video.src=src;video.play().catch(()=>{});};
+ if(window.Hls&&Hls.isSupported()){detectStreamKind(src).then(kind=>{if(currentPlayingChannel!==c)return;(kind==="hls"?startHls:startFile)();});}else{startFile();}
  $("#playerHint").textContent="إذا لم يبدأ البث، تحقق من الرابط وصلاحية الوصول.";
  if(wantSubtitle&&subtitleServerUrl()){
   const target=c;
@@ -1027,6 +1047,7 @@ function play(c){
 }
 $("#playerAddM3U")?.addEventListener("click",openPlaylist);
 $("#closePlayer").onclick=()=>{stopInternalPlayer();currentPlayingChannel=null;$("#playerWrap").hidden=true;};
+$("#playerFullscreen")?.addEventListener("click",()=>{const w=$("#playerWrap");if(document.fullscreenElement){document.exitFullscreen&&document.exitFullscreen().catch(()=>{});return;}const fn=w.requestFullscreen||w.webkitRequestFullscreen;if(fn){const r=fn.call(w);if(r&&r.catch)r.catch(()=>{});}else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();});
 /* ===== Arabic subtitles in the browser player (PC / web) ===== */
 let subtitleObjectUrl=null;
 function clearWebSubtitle(){video.querySelectorAll("track").forEach(t=>t.remove());if(subtitleObjectUrl){URL.revokeObjectURL(subtitleObjectUrl);subtitleObjectUrl=null;}for(const t of video.textTracks||[])t.mode="disabled";}
