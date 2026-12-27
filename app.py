@@ -3,10 +3,13 @@ from dotenv import load_dotenv
 
 load_dotenv()
 import requests
-from flask import Flask, jsonify, request
+from flask import Flask, abort, jsonify, request, send_from_directory
 from subdl_provider import find_arabic_subtitle
 
 app = Flask(__name__)
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+# Files of the TOBY TV web app (also used by the webOS TV package).
+TOBY_WEB_FILES = {"index.html", "filmes-series-2.m3u8"}
 API_BASE = "https://api.opensubtitles.com/api/v1"
 USER_AGENT = "TOBY-TV/1.1 (Arabic subtitle service)"
 
@@ -35,6 +38,17 @@ def contains_arabic(text):
 @app.get("/health")
 def health():
     return jsonify({"status": "ok", "service": "TOBY Arabic subtitle server"})
+
+@app.get("/toby")
+@app.get("/toby/")
+def toby_app():
+    return send_from_directory(APP_DIR, "index.html")
+
+@app.get("/toby/<path:filename>")
+def toby_asset(filename):
+    if filename not in TOBY_WEB_FILES:
+        abort(404)
+    return send_from_directory(APP_DIR, filename)
 
 @app.get("/subtitle")
 def subtitle():
