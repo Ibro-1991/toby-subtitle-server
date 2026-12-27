@@ -487,7 +487,7 @@ function clockRolledBack(){const now=Date.now(),seen=Number(localStorage.getItem
 // يرجع "ok" أو "denied" أو "expired" أو "clock"
 async function checkCode(code){
  const h=await hashCode(code);
- if(!Object.hasOwn(CODES,h))return "denied";
+ if(!Object.prototype.hasOwnProperty.call(CODES,h))return "denied";
  if(clockRolledBack())return "clock";
  const used=readJSON(USED_KEY)||{};
  if(!used[h]){used[h]=Date.now();localStorage.setItem(USED_KEY,JSON.stringify(used));}
