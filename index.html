@@ -554,6 +554,13 @@ dialog::backdrop{backdrop-filter:none!important;-webkit-backdrop-filter:none!imp
 .lib-row,.folder-row,.lib-chips{scroll-snap-type:none!important}
 html{scroll-behavior:auto!important}
 </style>
+<style>
+/* ===== TOBY v24: live-only + instant-fullscreen player ===== */
+.player-wrap.player-expanded:not([hidden]){position:fixed!important;inset:0;z-index:9999;max-width:none!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:#000!important;display:flex!important;flex-direction:column}
+.player-wrap.player-expanded .player-head{padding:8px 18px;background:#0b0c11}
+.player-wrap.player-expanded .player-actions{padding:8px 18px;background:#0b0c11;flex-wrap:wrap}
+body .player-wrap.player-expanded video{flex:1 1 0;min-height:0;height:auto;max-height:none!important;width:100%!important;aspect-ratio:auto!important;object-fit:contain;border-radius:0;background:#000}
+</style>
 </head>
 <body>
 <div id="introSplash" class="intro-splash" aria-hidden="true">
@@ -581,16 +588,13 @@ html{scroll-behavior:auto!important}
   <div class="home-section-title"><h2>تصفّح</h2><span>كل ما تحتاجه في مكان واحد</span></div>
   <div class="category-cards">
     <button type="button" class="category-card live-card" data-open-view="live"><span class="category-icon">📡</span><span class="category-title">البث المباشر</span><span class="category-sub">قنواتك المفضلة في مكان واحد</span><span class="category-arrow">←</span></button>
-    <button type="button" class="category-card movies-card" data-open-view="movies"><span class="category-icon">🎬</span><span class="category-title">الأفلام</span><span class="category-sub">اكتشف مكتبة الأفلام</span><span class="category-arrow">←</span></button>
-    <button type="button" class="category-card series-card" data-open-view="series"><span class="category-icon">📺</span><span class="category-title">المسلسلات</span><span class="category-sub">المواسم والحلقات</span><span class="category-arrow">←</span></button>
-    <button type="button" class="category-card favorites-card" data-open-view="favorites"><span class="category-icon">★</span><span class="category-title">المفضلة</span><span class="category-sub">قنواتك المفضلة بضغطة واحدة</span><span class="category-arrow">←</span></button>
   </div>
   <div class="home-meta" id="homeMeta"></div>
   <div class="home-footer"><span class="toby-wordmark" aria-label="TOBY"><span class="toby-t">T<span class="toby-crown">♛</span></span><span>OBY</span></span><i></i><span>تجربتك الترفيهية</span><i></i><span>جودة تستحقها</span></div>
 </section>
 <section class="section-screen" id="sectionScreen" hidden>
   <div class="section-banner"><button class="back-home" id="backHome">→ الرئيسية</button><p class="eyebrow" id="sectionEyebrow">TOBY TV</p><h1 id="sectionHeading">البث المباشر</h1><p class="muted" id="sectionDescription">شاهد قنواتك المفضلة مباشرة</p></div>
-  <section class="toolbar"><div><h2 id="sectionTitle">القنوات</h2><p class="muted" id="channelCount">لا توجد قنوات بعد</p><button class="gold-btn" id="addM3UButton" type="button" style="margin-top:10px;padding:9px 16px">＋ إضافة قائمة M3U</button><div class="sub-nav"><button class="nav" data-view="home">الرئيسية</button><button class="nav" data-view="live">البث المباشر</button><button class="nav" data-view="movies">الأفلام</button><button class="nav" data-view="series">المسلسلات</button><button class="nav" data-view="favorites">★ المفضلة</button></div></div><input id="search" type="search" placeholder="ابحث هنا…"></section>
+  <section class="toolbar"><div><h2 id="sectionTitle">القنوات</h2><p class="muted" id="channelCount">لا توجد قنوات بعد</p><button class="gold-btn" id="addM3UButton" type="button" style="margin-top:10px;padding:9px 16px">＋ إضافة قائمة M3U</button><div class="sub-nav"><button class="nav" data-view="home">الرئيسية</button><button class="nav" data-view="live">البث المباشر</button></div></div><input id="search" type="search" placeholder="ابحث هنا…"></section>
   <section id="channelGrid" class="live-layout">
   <aside class="live-categories" id="categoryList" aria-label="تصنيفات القنوات"></aside>
   <div class="live-channels-wrap" style="min-width:0">
@@ -616,7 +620,7 @@ html{scroll-behavior:auto!important}
   </div>
 </section>
   <section id="moviesSection" class="movies-section" hidden>
-    <div class="lib-top"><button type="button" class="lib-btn" id="libBack" aria-label="الرئيسية">→</button><h2 id="libraryHeading">الأفلام</h2><div class="lib-tabs"><button class="nav" data-view="home">الرئيسية</button><button class="nav" data-view="live">البث المباشر</button><button class="nav" data-view="movies">الأفلام</button><button class="nav" data-view="series">المسلسلات</button><button class="nav" data-view="favorites">★ المفضلة</button></div><input id="libSearch" type="search" placeholder="⌕ ابحث…"><button type="button" class="player-choice-btn" id="moviePlayerSettings">🎬 المشغل: <span id="moviePlayerLabel">المدمج</span></button><button type="button" class="gold-btn" id="libAdd">＋ إضافة</button></div><dialog id="moviePlayerDialog"><div class="dialog-card"><button class="close" type="button" id="closeMoviePlayerDialog">×</button><h2>اختيار مشغل الأفلام</h2><p class="muted">اختر المشغل الذي تريد استخدامه عند تشغيل روابط الأفلام.</p><label>المشغل<select id="moviePlayerSelect"><option value="builtin">المشغل المدمج</option><option value="mx">MX Player</option><option value="vlc">VLC</option><option value="chooser">اسألني كل مرة</option></select></label><button type="button" class="gold-btn" id="saveMoviePlayer">حفظ الاختيار</button><p class="small muted">يجب تثبيت المشغل الخارجي على جهازك. الملفات المحلية ستعمل بالمشغل المدمج.</p></div></dialog>
+    <div class="lib-top"><button type="button" class="lib-btn" id="libBack" aria-label="الرئيسية">→</button><h2 id="libraryHeading">الأفلام</h2><div class="lib-tabs"><button class="nav" data-view="home">الرئيسية</button><button class="nav" data-view="live">البث المباشر</button></div><input id="libSearch" type="search" placeholder="⌕ ابحث…"><button type="button" class="player-choice-btn" id="moviePlayerSettings">🎬 المشغل: <span id="moviePlayerLabel">المدمج</span></button><button type="button" class="gold-btn" id="libAdd">＋ إضافة</button></div><dialog id="moviePlayerDialog"><div class="dialog-card"><button class="close" type="button" id="closeMoviePlayerDialog">×</button><h2>اختيار مشغل الأفلام</h2><p class="muted">اختر المشغل الذي تريد استخدامه عند تشغيل روابط الأفلام.</p><label>المشغل<select id="moviePlayerSelect"><option value="builtin">المشغل المدمج</option><option value="mx">MX Player</option><option value="vlc">VLC</option><option value="chooser">اسألني كل مرة</option></select></label><button type="button" class="gold-btn" id="saveMoviePlayer">حفظ الاختيار</button><p class="small muted">يجب تثبيت المشغل الخارجي على جهازك. الملفات المحلية ستعمل بالمشغل المدمج.</p></div></dialog>
     <div class="filter-bar" aria-label="فرز وتصفية المكتبة">
       <label>الترتيب
         <select id="libSort">
@@ -1024,7 +1028,8 @@ function autoTranslateEnabled(){return localStorage.getItem("toby.auto_translate
 
 let channels=loadChannels().map(normalizeChannel), favorites=new Set(JSON.parse(localStorage.getItem("toby.favs")||"[]")), view="home", hls=null;
 const defaultMovies=[];
-let movies=JSON.parse(localStorage.getItem("toby.movies")||"null")||defaultMovies.slice();
+const LIVE_ONLY=true;
+let movies=[];
 // المكتبة محفوظة في IndexedDB لأن مساحة localStorage لا تكفي القوائم الكبيرة.
 const PAGE_SIZE=36;let shownCount=PAGE_SIZE,shownKind="";
 let libraryDbPromise=null;
@@ -1053,46 +1058,8 @@ for(const item of m3uMovies){
 }
 
 }
-const libraryReady=(async()=>{
-  try{const stored=await readLibrary();if(Array.isArray(stored))movies=stored;}catch(e){console.warn("Library load:",e);}
-  movies=movies.map(normalizeMovie);
- // إزالة الأفلام التجريبية القديمة فقط؛ تبقى المسلسلات المستوردة في المكتبة.
- movies=movies.filter(m=>!["tears-of-steel","sintel","big-buck-bunny"].includes(m.id));
- addBuiltInMovies();
- // استيراد الأفلام والمسلسلات من قائمة Filmes-Series-2 المرفقة على الخادم.
- const bundledVersion="toby-filmes-series-2-all-v3";
- if(localStorage.getItem(bundledVersion)!=="done"){
-  try{
-   const response=await fetch("filmes-series-2.m3u8");
-   if(!response.ok)throw new Error("HTTP "+response.status);
-   const source=await response.text();
-   const entries=parseM3U(source);
-   const known=new Set(movies.map(m=>m.url).filter(Boolean));
-   const knownKeys=new Set(movies.map(dedupeKey).filter(Boolean));
-   let added=0,addedSeries=0,dups=0,i=0;
-   for(const c of entries){
-    i++;
-    if(i%4000===0)await new Promise(r=>setTimeout(r,0));
-    if(!c.url || known.has(c.url))continue;
-    const isSeries=/\/series\//i.test(c.url);
-    if(!isSeries&&!/\/movie\//i.test(c.url))continue;
-    const item=normalizeMovie(isSeries?{id:"filmes-series-2-series-"+i,title:c.name,poster:c.logo||"",url:c.url,type:"series",genre:seriesGenreAr(c.group),source:"Filmes-Series-2",overview:""}:{id:"filmes-series-2-movie-"+i,title:c.name,poster:c.logo||"",url:c.url,type:"movie",genre:c.group||"أفلام",source:"Filmes-Series-2",overview:""});
-    const k=dedupeKey(item);
-    known.add(c.url);
-    if(k&&knownKeys.has(k)){dups++;continue;}
-    if(k)knownKeys.add(k);
-    movies.push(item);
-    if(isSeries)addedSeries++;else added++;
-   }
-   localStorage.setItem(bundledVersion,"done");
-   console.info("تم استيراد Filmes-Series-2 — أفلام:",added,"مسلسلات:",addedSeries,"مكرر تم حذفه:",dups);
-  }catch(e){console.warn("تعذر استيراد قائمة الأفلام المرفقة:",e);}
- }
- const beforeDedupe=movies.length;
- movies=dedupeMovies(movies);
- if(movies.length<beforeDedupe)console.info("تم حذف التكرارات من المكتبة:",beforeDedupe-movies.length);
-})();
-libraryReady.then(writeLibrary).then(()=>{render();renderMovies();renderHomeHero();}).catch(e=>console.warn("Library save:",e));
+const libraryReady=Promise.resolve();
+// v24: لا تُقرأ مكتبة الأفلام والمسلسلات ولا تُحمَّل قائمة Filmes-Series-2 داخل التطبيق (البث المباشر فقط).
 function saveMovies(){invalidateLibMemo();return libraryReady.then(writeLibrary);}
 function moviePosterFallback(title){
  const safe=String(title||"TOBY CINEMA").replace(/[<>&]/g,"").slice(0,42);
@@ -1120,6 +1087,7 @@ function movieCard(m){
 let libMemo={};
 function invalidateLibMemo(){libMemo={};}
 function renderMovies(){
+ if(LIVE_ONLY)return;
  const grid=$("#movieGrid");if(!grid)return;
  const kind=view==="series"?"series":"movie";
  if(shownKind!==kind){shownKind=kind;shownCount=PAGE_SIZE;libCat="";libQuery="";libRows=4;libYear="";libLang="";libFolder="";$("#libSearch").value="";}
@@ -1222,7 +1190,8 @@ function renderMovies(){
 function isArabicContent(m){return m.originalLanguage==="العربية"||/[\u0600-\u06ff]/.test(String(m.title||""));}
 let heroMovie=null;
 function renderHomeHero(){
- const el=$("#homeHero");if(!el)return;
+ const el=$("#homeHero");if(el)el.hidden=true;
+ if(LIVE_ONLY||!el)return;
  const pool=movies.filter(m=>(m.type||"movie")==="movie"&&m.poster&&(m.backdrop||Number(m.rating)>0||isModernMovie(m)));
  if(!pool.length){el.hidden=true;return;}
  if(!heroMovie||!pool.includes(heroMovie)){
@@ -1284,6 +1253,7 @@ async function lookupPoster(title){
 }
 const TMDB_GENRES={28:"أكشن",12:"مغامرات",16:"رسوم متحركة",35:"كوميديا",80:"جريمة",99:"وثائقي",18:"دراما",10751:"عائلي",14:"فانتازيا",36:"تاريخي",27:"رعب",10402:"موسيقى",9648:"غموض",10749:"رومانسي",878:"خيال علمي",10770:"تلفزيوني",53:"إثارة",10752:"حربي",37:"غربي",10759:"أكشن ومغامرة",10762:"أطفال",10763:"أخبار",10764:"واقع",10765:"خيال علمي وفانتازيا",10766:"مسلسلات طويلة",10767:"حواري",10768:"حرب وسياسة"};
 async function refreshMoviePosters(){
+ if(LIVE_ONLY)return;
  if(!getTmdbKey()) return;
  if(document.visibilityState!=="visible")return;
  for(const m of movies.filter(x=>!x.poster&&!x.local&&!x.tmdbPoster).slice(0,12)){
@@ -1360,11 +1330,11 @@ function render(){
  const lastUpdate=allChannels.reduce((a,c)=>String(c.addedAt||"")>a?c.addedAt:a,"");
  if($("#channelsSummary"))$("#channelsSummary").textContent=`${groupChannels(list).length} قناة • ${groups.length} تصنيف • ${list.length} نسخة بث • آخر تحديث ${formatArDate(lastUpdate)}`;
  if($("#homeMeta")){
-  const nMovie=movies.filter(m=>(m.type||"movie")==="movie").length,nSer=movies.filter(m=>m.type==="series").length;
-  $("#homeMeta").innerHTML=`<span class="meta-badge">📡 ${channels.length} قناة</span><span class="meta-badge">🎬 ${nMovie} فيلماً</span><span class="meta-badge">📺 ${nSer} مسلسلاً</span><span class="meta-badge">🗓 آخر تحديث: ${esc(formatArDate(channels.reduce((a,c)=>String(c.addedAt||"")>a?c.addedAt:a,"")))}</span>`;
+  $("#homeMeta").innerHTML=`<span class="meta-badge">📡 ${channels.length} قناة</span><span class="meta-badge">🗓 آخر تحديث: ${esc(formatArDate(channels.reduce((a,c)=>String(c.addedAt||"")>a?c.addedAt:a,"")))}</span>`;
  }
  $("#sectionTitle").textContent=selectedGroup==="الكل"?"القنوات المتاحة":selectedGroup;
  const chGroups=groupChannels(list);
+ liveRows=chGroups.map(g=>g.items.map(c=>c.id));
  $("#channelList").innerHTML=chGroups.length?chGroups.map((g,i)=>{
   const ids=g.items.map(c=>c.id);
   const starOn=favorites.has(ids[0]);
@@ -1458,6 +1428,37 @@ $("#loadText")?.addEventListener("click",()=>{const txt=$("#playlistText").value
 $("#playlistFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;const added=parseM3U(await f.text());channels=[...channels,...added];save();render();$("#playlistDialog").close();};
 $("#channelGrid").addEventListener("click",e=>{const g=e.target.closest("[data-group]");if(g){selectedGroup=g.dataset.group;render();return;}const f=e.target.closest("[data-fav]");if(f){const ids=f.dataset.fav.split(",");const on=favorites.has(ids[0]);ids.forEach(id=>on?favorites.delete(id):favorites.add(id));save();render();return;}const inf=e.target.closest("[data-info]");if(inf){openChannelDetails(inf.dataset.info);return;}const p=e.target.closest("[data-play]");if(p){const c=channels.find(x=>x.id===p.dataset.play);if(c)play(c);}});
 let currentPlayingChannel=null;
+/* v24: ملء الشاشة فوراً عند اختيار القناة + التنقل بين القنوات بسهم أعلى/أسفل */
+let liveRows=[];
+function enterPlayerFull(){
+ const w=$("#playerWrap");if(!w||w.hidden)return;
+ const req=w.requestFullscreen||w.webkitRequestFullscreen;
+ if(req&&!document.fullscreenElement&&!w.classList.contains("player-expanded")){
+  try{const r=req.call(w);if(r&&r.catch)r.catch(()=>{w.classList.add("player-expanded");});}
+  catch(e){w.classList.add("player-expanded");}
+ }else if(!document.fullscreenElement&&!w.classList.contains("player-expanded")){
+  w.classList.add("player-expanded");
+ }
+ // إن لم يتفعّل ملء الشاشة الأصلي (متصفح التلفزيون) نستخدم وضع الشاشة الكاملة بالـCSS.
+ setTimeout(()=>{if(!document.fullscreenElement&&!w.hidden&&!w.classList.contains("player-expanded"))w.classList.add("player-expanded");},250);
+ setTimeout(()=>{try{video.focus({preventScroll:true});}catch(e){}},60);
+}
+function leavePlayerFull(){
+ const w=$("#playerWrap");if(w)w.classList.remove("player-expanded");
+ if(document.fullscreenElement){try{document.exitFullscreen&&document.exitFullscreen().catch(()=>{});}catch(e){}}
+}
+document.addEventListener("fullscreenchange",()=>{const w=$("#playerWrap");if(!document.fullscreenElement&&w)w.classList.remove("player-expanded");});
+function zapChannel(dir){
+ if(!currentPlayingChannel)return;
+ const rows=liveRows.length?liveRows:groupChannels(channels).map(g=>g.items.map(c=>c.id));
+ if(!rows.length)return;
+ const cur=currentPlayingChannel.id;let ri=-1,ci=0;
+ for(let i=0;i<rows.length;i++){const k=rows[i].indexOf(cur);if(k>=0){ri=i;ci=k;break;}}
+ if(ri<0){const f=channels.find(x=>x.id===rows[0][0]);if(f)play(f);return;}
+ const ni=(ri+dir+rows.length)%rows.length,ids=rows[ni];
+ const c=channels.find(x=>x.id===ids[Math.min(ci,ids.length-1)])||channels.find(x=>x.id===ids[0]);
+ if(c)play(c);
+}
 function stopInternalPlayer(){if(hls){hls.destroy();hls=null;}clearWebSubtitle();video.pause();video.removeAttribute("src");video.load();if(window.__localUrl){URL.revokeObjectURL(window.__localUrl);window.__localUrl=null;}}
 video.addEventListener("error",()=>{if(currentPlayingChannel&&video.getAttribute("src"))$("#playerHint").textContent="تعذّر تشغيل هذه القناة، جرّب قناة أخرى.";});
 // المشغل يعمل على صفحة https، لذلك روابط http تمر عبر وسيط الخادم /stream
@@ -1494,8 +1495,8 @@ function play(c){
  }
  // المتصفح: مشغل الويب (HLS) + ترجمة عربية من الخادم
  $("#playerWrap").hidden=false;$("#playingTitle").textContent=c.name;
- $("#playerWrap").scrollIntoView({behavior:"auto",block:"center"});
  stopInternalPlayer();
+ enterPlayerFull();
  const src=streamUrl(c.url,c.userAgent,c.referer);
  const startHls=()=>{hls=new Hls({enableWorker:true});hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)$("#playerHint").textContent="تعذّر تشغيل هذه القناة.";});hls.loadSource(src);hls.attachMedia(video);hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));};
  const startFile=()=>{video.src=src;video.play().catch(()=>{});};
@@ -1512,8 +1513,8 @@ function play(c){
  }
 }
 $("#playerAddM3U")?.addEventListener("click",openPlaylist);
-$("#closePlayer").onclick=()=>{stopInternalPlayer();currentPlayingChannel=null;$("#playerWrap").hidden=true;};
-$("#playerFullscreen")?.addEventListener("click",()=>{const w=$("#playerWrap");if(document.fullscreenElement){document.exitFullscreen&&document.exitFullscreen().catch(()=>{});return;}const fn=w.requestFullscreen||w.webkitRequestFullscreen;if(fn){const r=fn.call(w);if(r&&r.catch)r.catch(()=>{});}else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();});
+$("#closePlayer").onclick=()=>{stopInternalPlayer();currentPlayingChannel=null;$("#playerWrap").hidden=true;leavePlayerFull();};
+$("#playerFullscreen")?.addEventListener("click",()=>{const w=$("#playerWrap");if(document.fullscreenElement||w.classList.contains("player-expanded")){leavePlayerFull();return;}enterPlayerFull();});
 /* ===== Arabic subtitles in the browser player (PC / web) ===== */
 let subtitleObjectUrl=null,lastSubtitle=null,subtitleOffset=0;
 function clearWebSubtitle(){video.querySelectorAll("track").forEach(t=>t.remove());if(subtitleObjectUrl){URL.revokeObjectURL(subtitleObjectUrl);subtitleObjectUrl=null;}for(const t of video.textTracks||[])t.mode="disabled";}
@@ -1792,7 +1793,7 @@ $("#translateBatchBtn")?.addEventListener("click",async()=>{
  st.textContent=`تمت ترجمة ${targets.length} عنصر وحفظها ✓`;
 });
 $("#settingsBtn").onclick=()=>$("#settingsDialog").showModal();$("#clearData").onclick=()=>{if(confirm("مسح جميع القنوات والمفضلة من هذا الجهاز؟")){channels=[];favorites.clear();save();render();$("#settingsDialog").close();}};
-function openView(next){view=next;if(next==="live"&&window.TobyNative&&channels.length)setTimeout(()=>play(channels[0]),0);document.querySelectorAll(".nav").forEach(n=>n.classList.toggle("active",n.dataset.view===next));render();if(next==="movies"||next==="series")refreshMoviePosters();window.scrollTo({top:0,behavior:"auto"});}
+function openView(next){if(next!=="home"&&next!=="live")next="live";view=next;if(next==="live"&&window.TobyNative&&channels.length)setTimeout(()=>play(channels[0]),0);document.querySelectorAll(".nav").forEach(n=>n.classList.toggle("active",n.dataset.view===next));render();window.scrollTo({top:0,behavior:"auto"});}
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>openView(b.dataset.view));
 document.addEventListener("click",e=>{const b=e.target.closest("[data-open-view]");if(!b)return;e.preventDefault();openView(b.dataset.openView);},true);
 $("#backHome").onclick=()=>openView("home");
@@ -1842,14 +1843,24 @@ $("#moviesSection").addEventListener("click",async e=>{
 $("#addMovieTitle").onclick=async()=>{const input=$("#movieTitleInput"),title=input.value.trim(),status=$("#movieLookupStatus");if(!title)return;status.textContent="جارٍ البحث في TMDB…";try{const found=await lookupPoster(title);if(!found){status.textContent="لم نعثر على غلاف في TMDB. جرّب الاسم بالإنجليزية.";return;}const existing=movies.find(m=>m.title.toLowerCase()===title.toLowerCase());if(existing){Object.assign(existing,{poster:found.poster,tmdbPoster:true,type:found.type,genre:found.genre,year:found.year,overview:found.overview});}else{movies.push(normalizeMovie({id:"m-"+Date.now(),title:found.title,type:found.type,poster:found.poster,tmdbPoster:true,genre:found.genre,year:found.year,releaseDate:found.releaseDate||"",rating:found.rating||0,originalLanguage:found.originalLanguage||"",source:"TMDB",overview:found.overview}));if(autoTranslateEnabled())translateMovieMeta(movies[movies.length-1]).catch(()=>{});}saveMovies();renderMovies();input.value="";status.textContent="تم جلب الغلاف والتفاصيل من TMDB تلقائياً.";}catch(e){status.textContent=e.message||"تعذّر الاتصال بـ TMDB.";}};
 $("#movieTitleInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("#addMovieTitle").click();});
 
+function playerActive(){
+ const w=$("#playerWrap");if(!w||w.hidden||document.querySelector("dialog[open]"))return false;
+ return document.activeElement===video||document.fullscreenElement===w||w.classList.contains("player-expanded")||document.activeElement===document.body;
+}
 document.addEventListener("keydown",e=>{
- const inPlayer=!$("#playerWrap").hidden&&document.activeElement===video&&!document.querySelector("dialog[open]");
+ const pw=$("#playerWrap");
+ const inPlayer=playerActive();
  if(inPlayer&&e.key===" "){e.preventDefault();e.stopImmediatePropagation();video.paused?video.play().catch(()=>{}):video.pause();return;}
  if(inPlayer&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){e.preventDefault();e.stopImmediatePropagation();const d=(e.key==="ArrowRight"?1:-1)*(e.shiftKey?60:10);video.currentTime=Math.max(0,isFinite(video.duration)?Math.min(video.duration,video.currentTime+d):video.currentTime+d);return;}
- if(inPlayer&&(e.key==="f"||e.key==="F")){e.preventDefault();e.stopImmediatePropagation();if(document.fullscreenElement)document.exitFullscreen();else if(video.requestFullscreen)video.requestFullscreen().catch(()=>{});return;}
+ if(inPlayer&&(e.key==="ArrowUp"||e.key==="ArrowDown")){e.preventDefault();e.stopImmediatePropagation();zapChannel(e.key==="ArrowDown"?1:-1);return;}
+ if(inPlayer&&(e.key==="f"||e.key==="F")){e.preventDefault();e.stopImmediatePropagation();leavePlayerFull();return;}
  if(inPlayer&&(e.key==="m"||e.key==="M")){e.preventDefault();e.stopImmediatePropagation();video.muted=!video.muted;return;}
  if(e.key==="Escape"){
-  if(!$("#playerWrap").hidden&&document.activeElement===video){video.pause();return;}
+  if(playerActive()){
+   if(document.fullscreenElement)return; // المتصفح نفسه يخرج من ملء الشاشة
+   if(pw.classList.contains("player-expanded")){$("#closePlayer").click();return;}
+   video.pause();return;
+  }
   const d=document.querySelector("dialog[open]");if(d){d.close();return;}
   if(view!=="home"){e.preventDefault();openView("home");}
  }
